@@ -69,7 +69,7 @@ Do not let dependencies define the product model for:
 - Keep `snacks` usage concentrated in UI-facing modules where practical.
 - Design so the chat surface can evolve later without forcing a rewrite of the rest of the client.
 - Keep user-facing defaults, including chat keymaps and chat window style, in `codex_ide.config` so UI modules consume configured behavior instead of hardcoding shortcuts or layout.
-- Keep the current chat surface simple but usable: render history, preserve a bottom input line, and rely on Neovim window wrapping for readable long messages.
+- Keep the current chat surface simple but usable: render history, anchor the input line to the bottom of the chat window, and rely on Neovim window wrapping for readable long messages.
 
 ## Style Guidelines
 

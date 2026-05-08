@@ -183,6 +183,29 @@ local function current_input()
     return line:sub(#input_prefix + 1)
 end
 
+---@return integer|nil
+local function window_height()
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        return nil
+    end
+
+    return vim.api.nvim_win_get_height(M.win.win)
+end
+
+---@param lines string[]
+local function append_bottom_input(lines)
+    local height = window_height()
+    if height then
+        while #lines < height - 1 do
+            table.insert(lines, "")
+        end
+    else
+        table.insert(lines, "")
+    end
+
+    table.insert(lines, input_prefix)
+end
+
 ---@param item table
 ---@return string[]
 local function format_item(item)
@@ -223,38 +246,37 @@ function M.render_lines()
     local current = thread.current_thread()
 
     if not current then
-        return {
+        lines = {
             "Codex IDE",
             "",
             "No thread is open.",
             "Use :CodexNew {prompt} to start.",
         }
-    end
+    else
+        table.insert(lines, ("Thread: %s"):format(current.name or current.preview or current.id))
+        table.insert(lines, ("Status: %s"):format(current.status and current.status.type or "unknown"))
+        table.insert(lines, "")
 
-    table.insert(lines, ("Thread: %s"):format(current.name or current.preview or current.id))
-    table.insert(lines, ("Status: %s"):format(current.status and current.status.type or "unknown"))
-    table.insert(lines, "")
+        for _, turn in ipairs(thread.current_turns()) do
+            for _, item in ipairs(turn.items or {}) do
+                vim.list_extend(lines, format_item(item))
+                table.insert(lines, "")
+            end
+        end
 
-    for _, turn in ipairs(thread.current_turns()) do
-        for _, item in ipairs(turn.items or {}) do
-            vim.list_extend(lines, format_item(item))
-            table.insert(lines, "")
+        if #thread.state.warnings > 0 then
+            table.insert(lines, "Warnings:")
+            for _, warning in ipairs(thread.state.warnings) do
+                table.insert(lines, "- " .. warning)
+            end
+        end
+
+        if #lines == 3 then
+            table.insert(lines, "No messages yet.")
         end
     end
 
-    if #thread.state.warnings > 0 then
-        table.insert(lines, "Warnings:")
-        for _, warning in ipairs(thread.state.warnings) do
-            table.insert(lines, "- " .. warning)
-        end
-    end
-
-    if #lines == 3 then
-        table.insert(lines, "No messages yet.")
-    end
-
-    table.insert(lines, "")
-    table.insert(lines, input_prefix)
+    append_bottom_input(lines)
 
     return lines
 end

@@ -112,7 +112,7 @@ require("codex_ide").setup({
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
 
-The chat surface renders conversation history with wrapping enabled and keeps a `Codex>` input line at the bottom. Press the configured `keymaps.chat.send` mapping to submit the input line.
+The chat surface renders conversation history with wrapping enabled and keeps a `Codex>` input line anchored to the bottom of the chat window. Press the configured `keymaps.chat.send` mapping to submit the input line.
 
 ## Detailed Implementation Plan
 
