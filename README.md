@@ -96,8 +96,11 @@ require("codex_ide").setup({
         border = "single",
         title = " Codex IDE ",
         enter = true,
+        input_placeholder = "Message Codex",
         style = {
             background = "NONE",
+            input_background = "#1f2430",
+            input_placeholder = "#7d8597",
             winblend = 0,
             winhighlight = {
                 Normal = "CodexIdeChatNormal",
@@ -123,7 +126,7 @@ By default, `chat_window.style` gives the chat surface no custom background colo
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
 
-The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a `Codex>` input line anchored to the bottom of the chat window so new messages appear above the composer. Press the configured `keymaps.chat.send` mapping to submit the input line.
+The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a padded input box anchored to the bottom of the chat window so new messages appear above the composer. The input box uses `chat_window.input_placeholder` when empty and `chat_window.style.input_background` for its background. Press the configured `keymaps.chat.send` mapping to submit the input line.
 
 ## Detailed Implementation Plan
 

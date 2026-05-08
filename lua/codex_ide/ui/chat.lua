@@ -1,7 +1,9 @@
 local thread = require("codex_ide.thread")
 local config = require("codex_ide.config")
 
-local input_prefix = "Codex> "
+local input_left_padding = 4
+local input_box_height = 3
+local input_namespace = vim.api.nvim_create_namespace("codex_ide_chat_input")
 
 ---@class CodexIdeChatUi
 ---@field win any
@@ -74,11 +76,21 @@ end
 
 ---@param style CodexIdeChatWindowStyleConfig|false
 local function define_style_highlights(style)
-    if not style or style.background == false then
+    if not style then
         return
     end
 
-    vim.api.nvim_set_hl(0, "CodexIdeChatNormal", { bg = style.background })
+    if style.background ~= false then
+        vim.api.nvim_set_hl(0, "CodexIdeChatNormal", { bg = style.background })
+    end
+
+    if style.input_background and style.input_background ~= false then
+        vim.api.nvim_set_hl(0, "CodexIdeChatInput", { bg = style.input_background })
+        vim.api.nvim_set_hl(0, "CodexIdeChatInputPlaceholder", {
+            bg = style.input_background,
+            fg = style.input_placeholder ~= false and style.input_placeholder or nil,
+        })
+    end
 end
 
 ---@param style CodexIdeChatWindowStyleConfig|false
@@ -216,13 +228,15 @@ local function current_input()
         return ""
     end
 
-    local last_line = vim.api.nvim_buf_line_count(M.buf)
-    local line = vim.api.nvim_buf_get_lines(M.buf, last_line - 1, last_line, false)[1] or ""
-    if not vim.startswith(line, input_prefix) then
-        return ""
+    local input_line = math.max(vim.api.nvim_buf_line_count(M.buf) - 1, 1)
+    local line = vim.api.nvim_buf_get_lines(M.buf, input_line - 1, input_line, false)[1] or ""
+    local padding = (" "):rep(input_left_padding)
+
+    if vim.startswith(line, padding) then
+        return line:sub(#padding + 1)
     end
 
-    return line:sub(#input_prefix + 1)
+    return line
 end
 
 ---@return integer|nil
@@ -238,7 +252,7 @@ end
 local function append_bottom_input(lines)
     local height = window_height()
     if height then
-        local body_height = math.max(height - 1, 0)
+        local body_height = math.max(height - input_box_height, 0)
         while #lines < body_height do
             table.insert(lines, 1, "")
         end
@@ -246,7 +260,41 @@ local function append_bottom_input(lines)
         table.insert(lines, "")
     end
 
-    table.insert(lines, input_prefix)
+    table.insert(lines, "")
+    table.insert(lines, (" "):rep(input_left_padding))
+    table.insert(lines, "")
+end
+
+---@param input string
+local function apply_input_highlights(input)
+    if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
+        return
+    end
+
+    vim.api.nvim_buf_clear_namespace(M.buf, input_namespace, 0, -1)
+
+    local line_count = vim.api.nvim_buf_line_count(M.buf)
+    local start_line = math.max(line_count - input_box_height, 0)
+    for line = start_line, line_count - 1 do
+        vim.api.nvim_buf_set_extmark(M.buf, input_namespace, line, 0, {
+            line_hl_group = "CodexIdeChatInput",
+        })
+    end
+
+    if input ~= "" then
+        return
+    end
+
+    local placeholder = config.get().chat_window.input_placeholder or ""
+    if placeholder == "" then
+        return
+    end
+
+    vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, input_left_padding, {
+        virt_text = { { placeholder, "CodexIdeChatInputPlaceholder" } },
+        virt_text_pos = "overlay",
+        hl_mode = "combine",
+    })
 end
 
 ---@param item table
@@ -331,13 +379,15 @@ function M.refresh()
 
     local input = current_input()
     local lines = M.render_lines()
-    lines[#lines] = input_prefix .. input
+    lines[math.max(#lines - 1, 1)] = (" "):rep(input_left_padding) .. input
 
     vim.bo[M.buf].modifiable = true
     vim.api.nvim_buf_set_lines(M.buf, 0, -1, false, lines)
+    apply_input_highlights(input)
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
-        vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines, 1), #lines[#lines] })
+        vim.wo[M.win.win].virtualedit = "onemore"
+        vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines - 1, 1), input_left_padding + #input })
     end
 end
 
@@ -358,7 +408,7 @@ function M.submit_input()
     end
 
     local last_line = vim.api.nvim_buf_line_count(M.buf)
-    vim.api.nvim_buf_set_lines(M.buf, last_line - 1, last_line, false, { input_prefix })
+    vim.api.nvim_buf_set_lines(M.buf, last_line - 2, last_line - 1, false, { (" "):rep(input_left_padding) })
     M.send(input)
     M.refresh()
 end
@@ -446,6 +496,7 @@ function M.open()
         vim.wo[M.win.win].wrap = true
         vim.wo[M.win.win].linebreak = true
         vim.wo[M.win.win].breakindent = true
+        vim.wo[M.win.win].virtualedit = "onemore"
     end
 
     apply_buffer_keymaps(maps)

@@ -17,10 +17,13 @@
 ---@field border string
 ---@field title string
 ---@field enter boolean
+---@field input_placeholder string
 ---@field style CodexIdeChatWindowStyleConfig|false
 
 ---@class CodexIdeChatWindowStyleConfig
 ---@field background string|false
+---@field input_background string|false
+---@field input_placeholder string|false
 ---@field winblend integer
 ---@field winhighlight table<string, string>|false
 
@@ -52,8 +55,11 @@ M.defaults = {
         border = "single",
         title = " Codex IDE ",
         enter = true,
+        input_placeholder = "Message Codex",
         style = {
             background = "NONE",
+            input_background = "#1f2430",
+            input_placeholder = "#7d8597",
             winblend = 0,
             winhighlight = {
                 Normal = "CodexIdeChatNormal",
