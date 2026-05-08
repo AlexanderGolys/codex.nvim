@@ -424,17 +424,28 @@ function M.resume_thread(thread_id, opts, callback)
         end
 
         M.client:request("thread/resume", { threadId = thread_id }, function(request_err, result)
-            if not request_err and result and result.thread then
-                M:_upsert_thread(result.thread)
-                local mapped_root = M:_thread_project_root(result.thread.id)
-                -- Keep the explicit caller root authoritative for current context.
-                if root ~= "" then
-                    M:_set_project_current(root, result.thread.id, nil)
-                    if mapped_root ~= "" and mapped_root ~= root then
-                        M:_set_project_current(mapped_root, result.thread.id, nil)
+            if not request_err then
+                local thread_obj = result and result.thread or nil
+                local resolved_thread_id = (thread_obj and thread_obj.id)
+                    or (result and result.threadId)
+                    or thread_id
+                if thread_obj then
+                    M:_upsert_thread(thread_obj)
+                elseif resolved_thread_id then
+                    M:_upsert_thread({ id = resolved_thread_id })
+                end
+
+                if resolved_thread_id then
+                    local mapped_root = M:_thread_project_root(resolved_thread_id)
+                    -- Keep the explicit caller root authoritative for current context.
+                    if root ~= "" then
+                        M:_set_project_current(root, resolved_thread_id, nil)
+                        if mapped_root ~= "" and mapped_root ~= root then
+                            M:_set_project_current(mapped_root, resolved_thread_id, nil)
+                        end
+                    else
+                        M:_set_project_current(mapped_root, resolved_thread_id, nil)
                     end
-                else
-                    M:_set_project_current(mapped_root, result.thread.id, nil)
                 end
                 M:_emit()
             end
