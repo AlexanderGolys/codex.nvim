@@ -31,6 +31,7 @@ local M = {
     win = nil,
     buf = nil,
     line_highlights = {},
+    cursor_locking = false,
 }
 
 local function snacks()
@@ -262,6 +263,52 @@ local function apply_buffer_keymaps(maps)
             interrupt()
         end, { buffer = M.buf, nowait = true })
     end
+end
+
+local function input_line_bounds()
+    if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
+        return nil
+    end
+
+    local line_count = vim.api.nvim_buf_line_count(M.buf)
+    local line = math.max(line_count - 1, 1)
+    local text = vim.api.nvim_buf_get_lines(M.buf, line - 1, line, false)[1] or ""
+    return {
+        line = line,
+        min_col = input_left_padding,
+        max_col = math.max(input_left_padding + #text, input_left_padding),
+    }
+end
+
+local function clamp_cursor_to_input()
+    if M.cursor_locking then
+        return
+    end
+
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        return
+    end
+
+    local mode = vim.api.nvim_get_mode().mode
+    if mode ~= "i" and mode ~= "ic" and mode ~= "ix" then
+        return
+    end
+
+    local bounds = input_line_bounds()
+    if not bounds then
+        return
+    end
+
+    local cursor = vim.api.nvim_win_get_cursor(M.win.win)
+    local clamped_line = bounds.line
+    local clamped_col = math.max(bounds.min_col, math.min(cursor[2], bounds.max_col))
+    if cursor[1] == clamped_line and cursor[2] == clamped_col then
+        return
+    end
+
+    M.cursor_locking = true
+    vim.api.nvim_win_set_cursor(M.win.win, { clamped_line, clamped_col })
+    M.cursor_locking = false
 end
 
 ---@return string
@@ -879,6 +926,11 @@ function M.open()
         vim.wo[M.win.win].linebreak = true
         vim.wo[M.win.win].breakindent = true
         vim.wo[M.win.win].virtualedit = "onemore"
+
+        vim.api.nvim_create_autocmd({ "CursorMovedI", "ModeChanged" }, {
+            buffer = M.buf,
+            callback = clamp_cursor_to_input,
+        })
     end
 
     apply_buffer_keymaps(maps)
