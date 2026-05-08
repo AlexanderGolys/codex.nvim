@@ -78,6 +78,19 @@ local function normalize_project_root(project_root)
     return resolved or ""
 end
 
+---@param result table|nil
+---@return table|nil
+local function result_thread(result)
+    return result and result.thread or nil
+end
+
+---@param result table|nil
+---@return string|nil
+local function result_thread_id(result)
+    local thread_obj = result_thread(result)
+    return (thread_obj and thread_obj.id) or (result and result.threadId) or nil
+end
+
 ---@param project_root string|nil
 ---@return string
 function M.normalize_project_root(project_root)
@@ -382,8 +395,8 @@ function M.start_thread(params, callback)
 
         M.client:request("thread/start", request, function(request_err, result)
             if not request_err and result then
-                local thread_obj = result.thread
-                local thread_id = (thread_obj and thread_obj.id) or result.threadId
+                local thread_obj = result_thread(result)
+                local thread_id = result_thread_id(result)
                 if thread_obj then
                     M:_upsert_thread(thread_obj)
                 elseif thread_id then
@@ -425,10 +438,8 @@ function M.resume_thread(thread_id, opts, callback)
 
         M.client:request("thread/resume", { threadId = thread_id }, function(request_err, result)
             if not request_err then
-                local thread_obj = result and result.thread or nil
-                local resolved_thread_id = (thread_obj and thread_obj.id)
-                    or (result and result.threadId)
-                    or thread_id
+                local thread_obj = result_thread(result)
+                local resolved_thread_id = result_thread_id(result) or thread_id
                 if thread_obj then
                     M:_upsert_thread(thread_obj)
                 elseif resolved_thread_id then
@@ -581,7 +592,7 @@ function M.ensure_chat_thread(root, callback)
                     end
 
                     callback(nil, {
-                        thread = resume_result and resume_result.thread or M.current_thread(root),
+                        thread = result_thread(resume_result) or M.current_thread(root),
                         source = root == "" and "global" or "project",
                     })
                 end)
@@ -595,7 +606,7 @@ function M.ensure_chat_thread(root, callback)
                 end
 
                 callback(nil, {
-                    thread = start_result and start_result.thread or M.current_thread(root),
+                    thread = result_thread(start_result) or M.current_thread(root),
                     source = "new",
                 })
             end)
@@ -696,7 +707,19 @@ function M.start_turn(input, opts, callback)
                 return
             end
 
-            send(result.thread.id)
+            local thread_id = result_thread_id(result)
+            if not thread_id then
+                local current = M.current_thread(root)
+                thread_id = current and current.id or nil
+            end
+            if not thread_id then
+                if callback then
+                    callback({ message = "thread/start did not return a thread id" }, nil)
+                end
+                return
+            end
+
+            send(thread_id)
         end)
     end)
 end

@@ -34,6 +34,7 @@ local M = {
     project_root = nil,
     line_highlights = {},
     cursor_locking = false,
+    bootstrapping = false,
 }
 
 local function snacks()
@@ -786,7 +787,7 @@ function M.render_lines()
         lines = {
             "Codex IDE",
             "",
-            "Preparing thread...",
+            "No selected thread.",
         }
     end
 
@@ -881,13 +882,27 @@ function M.open()
 
     local current = thread.current_thread(project_root)
     if not current then
+        if M.bootstrapping then
+            return
+        end
+        M.bootstrapping = true
         thread.ensure_chat_thread(project_root, function(err)
+            M.bootstrapping = false
             if err then
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
                 return
             end
-            M.refresh()
+
+            if not thread.current_thread(project_root) then
+                vim.notify("Codex thread was not selected after bootstrap", vim.log.levels.ERROR, {
+                    title = "codex-ide.nvim",
+                })
+                return
+            end
+
+            M.open()
         end)
+        return
     end
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
