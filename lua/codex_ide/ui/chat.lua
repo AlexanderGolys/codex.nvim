@@ -238,8 +238,9 @@ end
 local function append_bottom_input(lines)
     local height = window_height()
     if height then
-        while #lines < height - 1 do
-            table.insert(lines, "")
+        local body_height = math.max(height - 1, 0)
+        while #lines < body_height do
+            table.insert(lines, 1, "")
         end
     else
         table.insert(lines, "")

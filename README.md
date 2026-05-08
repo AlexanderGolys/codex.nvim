@@ -123,7 +123,7 @@ By default, `chat_window.style` gives the chat surface no custom background colo
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
 
-The chat surface renders conversation history with wrapping enabled and keeps a `Codex>` input line anchored to the bottom of the chat window. Press the configured `keymaps.chat.send` mapping to submit the input line.
+The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a `Codex>` input line anchored to the bottom of the chat window so new messages appear above the composer. Press the configured `keymaps.chat.send` mapping to submit the input line.
 
 ## Detailed Implementation Plan
 
