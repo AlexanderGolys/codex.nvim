@@ -89,7 +89,16 @@ require("codex_ide").setup({
     codex_cmd = "codex",
     notify = true,
     thread_list_limit = 50,
+    chat_window = {
+        position = "left",
+        width = 0.3,
+        height = 1.0,
+        border = "single",
+        title = " Codex IDE ",
+        enter = true,
+    },
     keymaps = {
+        toggle_chat = "<leader>kk",
         chat = {
             close = "q",
             send = { "i", "s" },
@@ -98,6 +107,8 @@ require("codex_ide").setup({
     },
 })
 ```
+
+`chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts.
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
 

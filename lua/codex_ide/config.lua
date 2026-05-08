@@ -7,9 +7,19 @@
 ---@field experimental_api boolean
 ---@field notify boolean
 ---@field thread_list_limit integer
+---@field chat_window CodexIdeChatWindowConfig
 ---@field keymaps CodexIdeKeymapsConfig|false
 
+---@class CodexIdeChatWindowConfig
+---@field position "left"|"right"|"top"|"bottom"|"float"|"floating"
+---@field width number
+---@field height number
+---@field border string
+---@field title string
+---@field enter boolean
+
 ---@class CodexIdeKeymapsConfig
+---@field toggle_chat string|false
 ---@field chat CodexIdeChatKeymapsConfig|false
 
 ---@class CodexIdeChatKeymapsConfig
@@ -29,7 +39,16 @@ M.defaults = {
     experimental_api = true,
     notify = true,
     thread_list_limit = 50,
+    chat_window = {
+        position = "left",
+        width = 0.3,
+        height = 1.0,
+        border = "single",
+        title = " Codex IDE ",
+        enter = true,
+    },
     keymaps = {
+        toggle_chat = "<leader>kk",
         chat = {
             close = "q",
             send = { "i", "s" },

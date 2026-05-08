@@ -17,6 +17,59 @@ local function snacks()
     return nil
 end
 
+---@param position string|nil
+---@return string
+local function normalized_position(position)
+    if position == "floating" then
+        return "float"
+    end
+
+    return position or "left"
+end
+
+---@param value number|nil
+---@param total integer
+---@param fallback number
+---@return integer
+local function resolve_size(value, total, fallback)
+    local size = value or fallback
+    if size > 0 and size <= 1 then
+        return math.max(math.floor(total * size), 1)
+    end
+
+    return math.max(math.floor(size), 1)
+end
+
+---@param window CodexIdeChatWindowConfig
+---@param width integer
+---@param height integer
+---@return table
+local function fallback_geometry(window, width, height)
+    local position = normalized_position(window.position)
+    if position == "right" then
+        return { row = 1, col = vim.o.columns - width, width = width, height = height }
+    end
+
+    if position == "top" then
+        return { row = 1, col = 0, width = vim.o.columns, height = height }
+    end
+
+    if position == "bottom" then
+        return { row = vim.o.lines - height - 2, col = 0, width = vim.o.columns, height = height }
+    end
+
+    if position == "float" then
+        return {
+            row = math.max(math.floor((vim.o.lines - height) / 2), 0),
+            col = math.max(math.floor((vim.o.columns - width) / 2), 0),
+            width = width,
+            height = height,
+        }
+    end
+
+    return { row = 1, col = 0, width = width, height = height }
+end
+
 ---@return CodexIdeChatKeymapsConfig|false
 local function chat_keymaps()
     local keymaps = config.get().keymaps
@@ -191,6 +244,25 @@ function M.refresh()
     end
 end
 
+function M.close()
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        M.win = nil
+        return
+    end
+
+    vim.api.nvim_win_close(M.win.win, true)
+    M.win = nil
+end
+
+function M.toggle()
+    if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+        M.close()
+        return
+    end
+
+    M.open()
+end
+
 ---@param prompt? string
 function M.send(prompt)
     local function do_send(value)
@@ -226,30 +298,33 @@ function M.open()
     vim.bo[M.buf].filetype = "markdown"
 
     local maps = chat_keymaps()
+    local window = config.get().chat_window
+    local position = normalized_position(window.position)
     local Snacks = snacks()
     if Snacks then
         M.win = Snacks.win({
             buf = M.buf,
-            title = " Codex IDE ",
+            title = window.title,
             title_pos = "center",
-            position = "right",
-            width = 0.42,
-            border = "single",
-            enter = true,
+            position = position,
+            width = window.width,
+            height = window.height,
+            border = window.border,
+            enter = window.enter,
             keys = snacks_keys(maps),
         })
     else
-        local width = math.floor(vim.o.columns * 0.42)
-        local height = vim.o.lines - 4
-        local col = vim.o.columns - width
+        local width = resolve_size(window.width, vim.o.columns, 0.3)
+        local height = resolve_size(window.height, vim.o.lines - 4, 0.8)
+        local geometry = fallback_geometry(window, width, height)
         local win = vim.api.nvim_open_win(M.buf, true, {
             relative = "editor",
-            row = 1,
-            col = col,
-            width = width,
-            height = height,
-            border = "single",
-            title = " Codex IDE ",
+            row = geometry.row,
+            col = geometry.col,
+            width = geometry.width,
+            height = geometry.height,
+            border = window.border,
+            title = window.title,
         })
         M.win = { win = win }
     end

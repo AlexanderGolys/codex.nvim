@@ -41,6 +41,13 @@ function M.setup(root)
         root.chat().open()
     end, { desc = "Open the Codex chat surface" })
 
+    local keymaps = require("codex_ide.config").get().keymaps
+    if keymaps ~= false and keymaps.toggle_chat then
+        vim.keymap.set("n", keymaps.toggle_chat, function()
+            root.chat().toggle()
+        end, { desc = "Toggle Codex chat" })
+    end
+
     vim.api.nvim_create_user_command("CodexNew", function(command)
         root.thread().start_thread({}, function(err)
             if err then
