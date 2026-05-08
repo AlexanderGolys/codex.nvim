@@ -1,5 +1,6 @@
 local thread = require("codex_ide.thread")
 local config = require("codex_ide.config")
+local project = require("codex_ide.project")
 
 local input_left_padding = 4
 local input_box_height = 3
@@ -30,6 +31,7 @@ local boxed_item_types = {
 local M = {
     win = nil,
     buf = nil,
+    project_root = nil,
     line_highlights = {},
     cursor_locking = false,
 }
@@ -198,7 +200,7 @@ end
 
 ---@param callback? fun(err: table|nil)
 local function interrupt(callback)
-    thread.interrupt(function(err)
+    thread.interrupt({ project_root = M.project_root }, function(err)
         if err then
             vim.notify(err.message or vim.inspect(err), vim.log.levels.WARN, { title = "codex-ide.nvim" })
         end
@@ -386,7 +388,7 @@ local function current_model(current)
         return tostring(model)
     end
 
-    local turns = thread.current_turns()
+    local turns = thread.current_turns(M.project_root)
     for turn_index = #turns, 1, -1 do
         for item_index = #(turns[turn_index].items or {}), 1, -1 do
             local item = turns[turn_index].items[item_index]
@@ -402,7 +404,7 @@ end
 ---@param current table|nil
 ---@return string
 local function status_text(current)
-    local cwd = (vim.uv or vim.loop).cwd() or ""
+    local cwd = M.project_root or project.current_project()
     local thread_id = current and current.id or thread.state.current_thread_id
     local usage = thread_id and thread.state.token_usage[thread_id] or nil
     return ("model: %s | cwd: %s | context: %s"):format(current_model(current), cwd, context_size(usage))
@@ -753,7 +755,7 @@ end
 function M.render_lines()
     local lines = {}
     local highlights = {}
-    local current = thread.current_thread()
+    local current = thread.current_thread(M.project_root)
 
     if not current then
         lines = {
@@ -770,7 +772,7 @@ function M.render_lines()
         end
         table.insert(lines, "")
 
-        for _, turn in ipairs(thread.current_turns()) do
+        for _, turn in ipairs(thread.current_turns(M.project_root)) do
             for _, item in ipairs(turn.items or {}) do
                 format_item(item, lines, highlights)
                 table.insert(lines, "")
@@ -812,7 +814,7 @@ function M.refresh()
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.wo[M.win.win].virtualedit = "onemore"
         if status_mode() == "statusline" then
-            vim.wo[M.win.win].statusline = status_text(thread.current_thread())
+            vim.wo[M.win.win].statusline = status_text(thread.current_thread(M.project_root))
         else
             vim.wo[M.win.win].statusline = ""
         end
@@ -858,7 +860,7 @@ function M.send(prompt)
             return
         end
 
-        thread.start_turn(value, nil, function(err)
+        thread.start_turn(value, { project_root = M.project_root }, function(err)
             if err then
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
             end
@@ -874,6 +876,10 @@ function M.send(prompt)
 end
 
 function M.open()
+    local project_root = project.current_project()
+    M.project_root = project_root
+    thread.set_current_project(project_root)
+
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.api.nvim_set_current_win(M.win.win)
         M.refresh()

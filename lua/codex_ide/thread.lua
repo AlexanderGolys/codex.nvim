@@ -1,9 +1,13 @@
 local config = require("codex_ide.config")
+local project = require("codex_ide.project")
 local uv = vim.uv or vim.loop
 
 ---@class CodexIdeThreadState
+---@field current_project_root string|nil
 ---@field current_thread_id string|nil
 ---@field current_turn_id string|nil
+---@field project_current table<string, {thread_id:string|nil, turn_id:string|nil}>
+---@field thread_project table<string, string>
 ---@field threads table<string, table>
 ---@field turns table<string, table<string, table>>
 ---@field items table<string, table>
@@ -19,8 +23,11 @@ M.client = nil
 
 ---@type CodexIdeThreadState
 M.state = {
+    current_project_root = nil,
     current_thread_id = nil,
     current_turn_id = nil,
+    project_current = {},
+    thread_project = {},
     threads = {},
     turns = {},
     items = {},
@@ -32,6 +39,92 @@ M.state = {
 
 ---@type function[]
 M.listeners = {}
+
+---@param project_root string|nil
+---@return string
+function M.normalize_project_root(project_root)
+    local resolved = project_root and vim.fs.normalize(project_root) or project.current_project()
+    return resolved or ""
+end
+
+---@param project_root string|nil
+---@return {thread_id:string|nil, turn_id:string|nil}
+function M._ensure_project_state(project_root)
+    local root = M.normalize_project_root(project_root)
+    M.state.project_current[root] = M.state.project_current[root] or {
+        thread_id = nil,
+        turn_id = nil,
+    }
+    return M.state.project_current[root]
+end
+
+---@param project_root string|nil
+function M.set_current_project(project_root)
+    local root = M.normalize_project_root(project_root)
+    local state = M._ensure_project_state(root)
+    local unchanged = M.state.current_project_root == root
+        and M.state.current_thread_id == state.thread_id
+        and M.state.current_turn_id == state.turn_id
+    M.state.current_project_root = root
+    M.state.current_thread_id = state.thread_id
+    M.state.current_turn_id = state.turn_id
+    if unchanged then
+        return
+    end
+    M:_emit()
+end
+
+---@param project_root string|nil
+---@param thread_id string|nil
+---@param turn_id string|nil
+function M._set_project_current(project_root, thread_id, turn_id)
+    local root = M.normalize_project_root(project_root)
+    local state = M._ensure_project_state(root)
+    state.thread_id = thread_id
+    state.turn_id = turn_id
+    if M.state.current_project_root == root then
+        M.state.current_thread_id = thread_id
+        M.state.current_turn_id = turn_id
+    end
+end
+
+---@param thread table
+function M._remember_thread_project(thread)
+    if not thread or not thread.id then
+        return
+    end
+
+    local thread_root = thread.cwd or thread.projectRoot
+    if thread_root and thread_root ~= "" then
+        M.state.thread_project[thread.id] = M.normalize_project_root(thread_root)
+    elseif not M.state.thread_project[thread.id] and M.state.current_project_root then
+        M.state.thread_project[thread.id] = M.state.current_project_root
+    end
+end
+
+---@param thread_id string|nil
+---@return string
+function M._thread_project_root(thread_id)
+    if not thread_id then
+        return M.normalize_project_root(nil)
+    end
+
+    local mapped = M.state.thread_project[thread_id]
+    if mapped and mapped ~= "" then
+        return mapped
+    end
+
+    local thread_obj = M.state.threads[thread_id]
+    if thread_obj then
+        M._remember_thread_project(thread_obj)
+        local remembered = M.state.thread_project[thread_id]
+        if remembered and remembered ~= "" then
+            return remembered
+        end
+    end
+
+    return M.normalize_project_root(nil)
+end
 
 ---@param client CodexIdeClient
 function M.setup(client)
@@ -60,6 +153,7 @@ function M:_upsert_thread(thread)
         return
     end
 
+    M._remember_thread_project(thread)
     M.state.threads[thread.id] = vim.tbl_deep_extend("force", M.state.threads[thread.id] or {}, thread)
     M.state.turns[thread.id] = M.state.turns[thread.id] or {}
 
@@ -137,14 +231,16 @@ function M:_register_notifications()
 
     client:on_notification("thread/started", function(params)
         M:_upsert_thread(params.thread)
-        M.state.current_thread_id = params.thread and params.thread.id or M.state.current_thread_id
+        local thread_id = params.thread and params.thread.id or nil
+        local root = M:_thread_project_root(thread_id)
+        M:_set_project_current(root, thread_id, M.state.current_turn_id)
         M:_emit()
     end)
 
     client:on_notification("thread/status/changed", function(params)
-        local thread = M.state.threads[params.threadId]
-        if thread then
-            thread.status = params.status
+        local thread_obj = M.state.threads[params.threadId]
+        if thread_obj then
+            thread_obj.status = params.status
         end
         M:_emit()
     end)
@@ -155,16 +251,19 @@ function M:_register_notifications()
     end)
 
     client:on_notification("turn/started", function(params)
-        M.state.current_thread_id = params.threadId
-        M.state.current_turn_id = params.turn and params.turn.id or M.state.current_turn_id
+        local root = M:_thread_project_root(params.threadId)
+        local turn_id = params.turn and params.turn.id or nil
+        M:_set_project_current(root, params.threadId, turn_id)
         M:_upsert_turn(params.threadId, params.turn)
         M:_emit()
     end)
 
     client:on_notification("turn/completed", function(params)
         M:_upsert_turn(params.threadId, params.turn)
-        if params.turn and params.turn.id == M.state.current_turn_id then
-            M.state.current_turn_id = nil
+        local root = M:_thread_project_root(params.threadId)
+        local state = M:_ensure_project_state(root)
+        if params.turn and params.turn.id == state.turn_id then
+            M:_set_project_current(root, params.threadId, nil)
         end
         M:_emit()
     end)
@@ -222,6 +321,10 @@ end
 ---@param params? table
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.start_thread(params, callback)
+    params = params or {}
+    local root = M.normalize_project_root(params.project_root)
+    M.set_current_project(root)
+
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -231,13 +334,14 @@ function M.start_thread(params, callback)
         end
 
         local request = vim.tbl_extend("force", {
-            cwd = uv.cwd(),
+            cwd = root ~= "" and root or uv.cwd(),
         }, params or {})
+        request.project_root = nil
 
         M.client:request("thread/start", request, function(request_err, result)
             if not request_err and result and result.thread then
                 M:_upsert_thread(result.thread)
-                M.state.current_thread_id = result.thread.id
+                M:_set_project_current(root, result.thread.id, nil)
                 M:_emit()
             end
 
@@ -249,8 +353,17 @@ function M.start_thread(params, callback)
 end
 
 ---@param thread_id string
+---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)
-function M.resume_thread(thread_id, callback)
+function M.resume_thread(thread_id, opts, callback)
+    if type(opts) == "function" then
+        callback = opts
+        opts = {}
+    end
+    opts = opts or {}
+    local root = M.normalize_project_root(opts.project_root)
+    M.set_current_project(root)
+
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -262,7 +375,8 @@ function M.resume_thread(thread_id, callback)
         M.client:request("thread/resume", { threadId = thread_id }, function(request_err, result)
             if not request_err and result and result.thread then
                 M:_upsert_thread(result.thread)
-                M.state.current_thread_id = result.thread.id
+                local mapped_root = M:_thread_project_root(result.thread.id)
+                M:_set_project_current(mapped_root, result.thread.id, nil)
                 M:_emit()
             end
 
@@ -276,6 +390,10 @@ end
 ---@param params? table
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.list_threads(params, callback)
+    params = params or {}
+    local root = M.normalize_project_root(params.project_root)
+    M.set_current_project(root)
+
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -287,13 +405,19 @@ function M.list_threads(params, callback)
         local request = vim.tbl_extend("force", {
             archived = false,
             limit = config.get().thread_list_limit,
-        }, params or {})
+        }, params)
+        request.project_root = nil
 
         M.client:request("thread/list", request, function(request_err, result)
             if not request_err and result then
-                for _, thread in ipairs(result.data or {}) do
-                    M:_upsert_thread(thread)
+                local filtered = {}
+                for _, thread_obj in ipairs(result.data or {}) do
+                    M:_upsert_thread(thread_obj)
+                    if M:_thread_project_root(thread_obj.id) == root then
+                        table.insert(filtered, thread_obj)
+                    end
                 end
+                result.data = filtered
                 M:_emit()
             end
 
@@ -305,8 +429,17 @@ function M.list_threads(params, callback)
 end
 
 ---@param thread_id string
+---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)
-function M.read_thread(thread_id, callback)
+function M.read_thread(thread_id, opts, callback)
+    if type(opts) == "function" then
+        callback = opts
+        opts = {}
+    end
+    opts = opts or {}
+    local root = M.normalize_project_root(opts.project_root)
+    M.set_current_project(root)
+
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -318,7 +451,8 @@ function M.read_thread(thread_id, callback)
         M.client:request("thread/read", { threadId = thread_id, includeTurns = true }, function(request_err, result)
             if not request_err and result and result.thread then
                 M:_upsert_thread(result.thread)
-                M.state.current_thread_id = result.thread.id
+                local mapped_root = M:_thread_project_root(result.thread.id)
+                M:_set_project_current(mapped_root, result.thread.id, nil)
                 M:_emit()
             end
 
@@ -334,6 +468,8 @@ end
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.start_turn(input, opts, callback)
     opts = opts or {}
+    local root = M.normalize_project_root(opts.project_root)
+    M.set_current_project(root)
 
     local function send(thread_id)
         local items = type(input) == "string" and { { type = "text", text = input } } or input
@@ -341,10 +477,11 @@ function M.start_turn(input, opts, callback)
             threadId = thread_id,
             input = items,
         })
+        request.project_root = nil
 
         M.client:request("turn/start", request, function(request_err, result)
             if not request_err and result and result.turn then
-                M.state.current_turn_id = result.turn.id
+                M:_set_project_current(root, thread_id, result.turn.id)
                 M:_upsert_turn(thread_id, result.turn)
                 M:_emit()
             end
@@ -363,12 +500,13 @@ function M.start_turn(input, opts, callback)
             return
         end
 
-        if M.state.current_thread_id then
-            send(M.state.current_thread_id)
+        local current_state = M._ensure_project_state(root)
+        if current_state.thread_id then
+            send(current_state.thread_id)
             return
         end
 
-        M.start_thread({}, function(start_err, result)
+        M.start_thread({ project_root = root }, function(start_err, result)
             if start_err then
                 if callback then
                     callback(start_err, nil)
@@ -381,10 +519,19 @@ function M.start_turn(input, opts, callback)
     end)
 end
 
+---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)
-function M.interrupt(callback)
-    local thread_id = M.state.current_thread_id
-    local turn_id = M.state.current_turn_id
+function M.interrupt(opts, callback)
+    if type(opts) == "function" then
+        callback = opts
+        opts = {}
+    end
+    opts = opts or {}
+
+    local root = M.normalize_project_root(opts.project_root)
+    local state = M._ensure_project_state(root)
+    local thread_id = state.thread_id
+    local turn_id = state.turn_id
 
     if not thread_id or not turn_id then
         if callback then
@@ -399,14 +546,19 @@ function M.interrupt(callback)
     }, callback)
 end
 
+---@param project_root? string
 ---@return table|nil
-function M.current_thread()
-    return M.state.current_thread_id and M.state.threads[M.state.current_thread_id] or nil
+function M.current_thread(project_root)
+    local root = M.normalize_project_root(project_root or M.state.current_project_root)
+    local state = M._ensure_project_state(root)
+    return state.thread_id and M.state.threads[state.thread_id] or nil
 end
 
+---@param project_root? string
 ---@return table[]
-function M.current_turns()
-    local thread_id = M.state.current_thread_id
+function M.current_turns(project_root)
+    local current = M.current_thread(project_root)
+    local thread_id = current and current.id or nil
     if not thread_id then
         return {}
     end

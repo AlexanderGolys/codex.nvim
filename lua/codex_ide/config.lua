@@ -7,8 +7,13 @@
 ---@field experimental_api boolean
 ---@field notify boolean
 ---@field thread_list_limit integer
+---@field project CodexIdeProjectConfig
 ---@field chat_window CodexIdeChatWindowConfig
 ---@field keymaps CodexIdeKeymapsConfig|false
+
+---@class CodexIdeProjectConfig
+---@field resolver? fun(bufnr: integer|nil): string|nil
+---@field root_markers string[]
 
 ---@class CodexIdeChatWindowConfig
 ---@field position "left"|"right"|"top"|"bottom"|"float"|"floating"
@@ -56,6 +61,12 @@ M.defaults = {
     experimental_api = true,
     notify = true,
     thread_list_limit = 50,
+    project = {
+        resolver = nil,
+        root_markers = {
+            ".git",
+        },
+    },
     chat_window = {
         position = "left",
         width = 0.3,

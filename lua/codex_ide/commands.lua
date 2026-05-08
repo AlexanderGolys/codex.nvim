@@ -1,4 +1,5 @@
 local M = {}
+local project = require("codex_ide.project")
 local did_setup = false
 
 local function notify_error(err)
@@ -12,6 +13,10 @@ function M.setup(root)
     end
 
     did_setup = true
+
+    local function current_project_root()
+        return project.current_project()
+    end
 
     vim.api.nvim_create_user_command("CodexStart", function()
         root.start(function(err, result)
@@ -49,7 +54,9 @@ function M.setup(root)
     end
 
     vim.api.nvim_create_user_command("CodexNew", function(command)
-        root.thread().start_thread({}, function(err)
+        local project_root = current_project_root()
+        root.thread().set_current_project(project_root)
+        root.thread().start_thread({ project_root = project_root }, function(err)
             if err then
                 notify_error(err)
                 return
@@ -57,7 +64,7 @@ function M.setup(root)
 
             root.chat().open()
             if command.args and command.args ~= "" then
-                root.thread().start_turn(command.args)
+                root.thread().start_turn(command.args, { project_root = project_root })
             end
         end)
     end, {
@@ -66,6 +73,8 @@ function M.setup(root)
     })
 
     vim.api.nvim_create_user_command("CodexSend", function(command)
+        local project_root = current_project_root()
+        root.thread().set_current_project(project_root)
         if not command.args or command.args == "" then
             root.chat().open()
             root.chat().send()
@@ -73,7 +82,7 @@ function M.setup(root)
         end
 
         root.chat().open()
-        root.thread().start_turn(command.args, nil, function(err)
+        root.thread().start_turn(command.args, { project_root = project_root }, function(err)
             if err then
                 notify_error(err)
             end
@@ -84,7 +93,7 @@ function M.setup(root)
     })
 
     vim.api.nvim_create_user_command("CodexInterrupt", function()
-        root.thread().interrupt(function(err)
+        root.thread().interrupt({ project_root = current_project_root() }, function(err)
             if err then
                 notify_error(err)
             end
@@ -92,7 +101,9 @@ function M.setup(root)
     end, { desc = "Interrupt the active Codex turn" })
 
     vim.api.nvim_create_user_command("CodexThreads", function()
-        root.thread().list_threads({}, function(err, result)
+        local project_root = current_project_root()
+        root.thread().set_current_project(project_root)
+        root.thread().list_threads({ project_root = project_root }, function(err, result)
             if err then
                 notify_error(err)
                 return
@@ -114,13 +125,13 @@ function M.setup(root)
                     return
                 end
 
-                root.thread().resume_thread(item.id, function(resume_err)
+                root.thread().resume_thread(item.id, { project_root = project_root }, function(resume_err)
                     if resume_err then
                         notify_error(resume_err)
                         return
                     end
 
-                    root.thread().read_thread(item.id)
+                    root.thread().read_thread(item.id, { project_root = project_root })
                     root.chat().open()
                 end)
             end)
@@ -128,13 +139,16 @@ function M.setup(root)
     end, { desc = "Pick and resume a Codex thread" })
 
     vim.api.nvim_create_user_command("CodexRead", function(command)
-        local thread_id = command.args ~= "" and command.args or root.thread().state.current_thread_id
+        local project_root = current_project_root()
+        root.thread().set_current_project(project_root)
+        local current_state = root.thread().state.project_current[project_root] or {}
+        local thread_id = command.args ~= "" and command.args or current_state.thread_id
         if not thread_id then
             notify_error({ message = "no thread id provided and no current thread is open" })
             return
         end
 
-        root.thread().read_thread(thread_id, function(err)
+        root.thread().read_thread(thread_id, { project_root = project_root }, function(err)
             if err then
                 notify_error(err)
                 return

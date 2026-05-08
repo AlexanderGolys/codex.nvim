@@ -89,6 +89,11 @@ require("codex_ide").setup({
     codex_cmd = "codex",
     notify = true,
     thread_list_limit = 50,
+    project = {
+        -- Optional custom resolver. Return an absolute root path.
+        -- resolver = function(bufnr) ... end,
+        root_markers = { ".git" },
+    },
     chat_window = {
         position = "left",
         width = 0.3,
@@ -132,6 +137,8 @@ require("codex_ide").setup({
 By default, `chat_window.style` gives the chat surface no custom background color while leaving border and title highlights on the active theme defaults. Set `chat_window.style = false`, override `style.background`, or provide a custom `style.winhighlight` map to change that behavior.
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
+
+Project detection defaults to: current buffer LSP root, then git root, then configured `project.root_markers`, then process `cwd` as a final fallback. Thread context is project-scoped, so one Neovim instance can keep separate active Codex threads for multiple projects at once.
 
 The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a padded input box anchored to the bottom of the chat window so new messages appear above the composer. User messages render as turn-separating blocks, normal Codex text stays unboxed, and non-text activity such as reasoning, commands, file changes, tool calls, web search, images, review mode, and context compaction renders as boxed feed items. The input box uses `chat_window.input_placeholder` when empty and `chat_window.style.input_background` for its background. While typing in insert mode, cursor movement is constrained to the input line so text entry stays inside the input block. Press the configured `keymaps.chat.send` mapping to submit the input line.
 
