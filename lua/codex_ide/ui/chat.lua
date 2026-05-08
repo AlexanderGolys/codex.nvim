@@ -72,6 +72,48 @@ local function fallback_geometry(window, width, height)
     return { row = 1, col = 0, width = width, height = height }
 end
 
+---@param style CodexIdeChatWindowStyleConfig|false
+local function define_style_highlights(style)
+    if not style or style.background == false then
+        return
+    end
+
+    vim.api.nvim_set_hl(0, "CodexIdeChatNormal", { bg = style.background })
+end
+
+---@param style CodexIdeChatWindowStyleConfig|false
+---@return string|nil
+local function winhighlight(style)
+    if not style or style.winhighlight == false then
+        return nil
+    end
+
+    local parts = {}
+    for from, to in pairs(style.winhighlight or {}) do
+        table.insert(parts, ("%s:%s"):format(from, to))
+    end
+
+    table.sort(parts)
+    return table.concat(parts, ",")
+end
+
+---@param win integer
+---@param style CodexIdeChatWindowStyleConfig|false
+local function apply_window_style(win, style)
+    if not style or not vim.api.nvim_win_is_valid(win) then
+        return
+    end
+
+    local highlights = winhighlight(style)
+    if highlights and highlights ~= "" then
+        vim.wo[win].winhighlight = highlights
+    end
+
+    if style.winblend then
+        vim.wo[win].winblend = style.winblend
+    end
+end
+
 ---@return CodexIdeChatKeymapsConfig|false
 local function chat_keymaps()
     local keymaps = config.get().keymaps
@@ -367,6 +409,8 @@ function M.open()
     local maps = chat_keymaps()
     local window = config.get().chat_window
     local position = normalized_position(window.position)
+    define_style_highlights(window.style)
+
     local Snacks = snacks()
     if Snacks then
         M.win = Snacks.win({
@@ -397,6 +441,7 @@ function M.open()
     end
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+        apply_window_style(M.win.win, window.style)
         vim.wo[M.win.win].wrap = true
         vim.wo[M.win.win].linebreak = true
         vim.wo[M.win.win].breakindent = true

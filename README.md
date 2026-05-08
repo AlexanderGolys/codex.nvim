@@ -96,6 +96,16 @@ require("codex_ide").setup({
         border = "single",
         title = " Codex IDE ",
         enter = true,
+        style = {
+            background = "NONE",
+            winblend = 0,
+            winhighlight = {
+                Normal = "CodexIdeChatNormal",
+                NormalFloat = "CodexIdeChatNormal",
+                FloatBorder = "FloatBorder",
+                FloatTitle = "FloatTitle",
+            },
+        },
     },
     keymaps = {
         toggle_chat = "<leader>kk",
@@ -109,6 +119,7 @@ require("codex_ide").setup({
 ```
 
 `chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts.
+By default, `chat_window.style` gives the chat surface no custom background color while leaving border and title highlights on the active theme defaults. Set `chat_window.style = false`, override `style.background`, or provide a custom `style.winhighlight` map to change that behavior.
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
 

@@ -17,6 +17,12 @@
 ---@field border string
 ---@field title string
 ---@field enter boolean
+---@field style CodexIdeChatWindowStyleConfig|false
+
+---@class CodexIdeChatWindowStyleConfig
+---@field background string|false
+---@field winblend integer
+---@field winhighlight table<string, string>|false
 
 ---@class CodexIdeKeymapsConfig
 ---@field toggle_chat string|false
@@ -46,6 +52,16 @@ M.defaults = {
         border = "single",
         title = " Codex IDE ",
         enter = true,
+        style = {
+            background = "NONE",
+            winblend = 0,
+            winhighlight = {
+                Normal = "CodexIdeChatNormal",
+                NormalFloat = "CodexIdeChatNormal",
+                FloatBorder = "FloatBorder",
+                FloatTitle = "FloatTitle",
+            },
+        },
     },
     keymaps = {
         toggle_chat = "<leader>kk",
