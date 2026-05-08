@@ -42,15 +42,21 @@ M.listeners = {}
 
 ---@param project_root string|nil
 ---@return string
-function M.normalize_project_root(project_root)
+local function normalize_project_root(project_root)
     local resolved = project_root and vim.fs.normalize(project_root) or project.current_project()
     return resolved or ""
 end
 
 ---@param project_root string|nil
+---@return string
+function M.normalize_project_root(project_root)
+    return normalize_project_root(project_root)
+end
+
+---@param project_root string|nil
 ---@return {thread_id:string|nil, turn_id:string|nil}
 function M._ensure_project_state(project_root)
-    local root = M.normalize_project_root(project_root)
+    local root = normalize_project_root(project_root)
     M.state.project_current[root] = M.state.project_current[root] or {
         thread_id = nil,
         turn_id = nil,
@@ -60,7 +66,7 @@ end
 
 ---@param project_root string|nil
 function M.set_current_project(project_root)
-    local root = M.normalize_project_root(project_root)
+    local root = normalize_project_root(project_root)
     local state = M._ensure_project_state(root)
     local unchanged = M.state.current_project_root == root
         and M.state.current_thread_id == state.thread_id
@@ -78,7 +84,7 @@ end
 ---@param thread_id string|nil
 ---@param turn_id string|nil
 function M._set_project_current(project_root, thread_id, turn_id)
-    local root = M.normalize_project_root(project_root)
+    local root = normalize_project_root(project_root)
     local state = M._ensure_project_state(root)
     state.thread_id = thread_id
     state.turn_id = turn_id
@@ -96,7 +102,7 @@ function M._remember_thread_project(thread)
 
     local thread_root = thread.cwd or thread.projectRoot
     if thread_root and thread_root ~= "" then
-        M.state.thread_project[thread.id] = M.normalize_project_root(thread_root)
+        M.state.thread_project[thread.id] = normalize_project_root(thread_root)
     elseif not M.state.thread_project[thread.id] and M.state.current_project_root then
         M.state.thread_project[thread.id] = M.state.current_project_root
     end
@@ -106,7 +112,7 @@ end
 ---@return string
 function M._thread_project_root(thread_id)
     if not thread_id then
-        return M.normalize_project_root(nil)
+        return normalize_project_root(nil)
     end
 
     local mapped = M.state.thread_project[thread_id]
@@ -123,7 +129,7 @@ function M._thread_project_root(thread_id)
         end
     end
 
-    return M.normalize_project_root(nil)
+    return normalize_project_root(nil)
 end
 
 ---@param client CodexIdeClient
@@ -322,7 +328,7 @@ end
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.start_thread(params, callback)
     params = params or {}
-    local root = M.normalize_project_root(params.project_root)
+    local root = normalize_project_root(params.project_root)
     M.set_current_project(root)
 
     M:_ensure_client(function(err)
@@ -361,7 +367,7 @@ function M.resume_thread(thread_id, opts, callback)
         opts = {}
     end
     opts = opts or {}
-    local root = M.normalize_project_root(opts.project_root)
+    local root = normalize_project_root(opts.project_root)
     M.set_current_project(root)
 
     M:_ensure_client(function(err)
@@ -391,7 +397,7 @@ end
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.list_threads(params, callback)
     params = params or {}
-    local root = M.normalize_project_root(params.project_root)
+    local root = normalize_project_root(params.project_root)
     M.set_current_project(root)
 
     M:_ensure_client(function(err)
@@ -437,7 +443,7 @@ function M.read_thread(thread_id, opts, callback)
         opts = {}
     end
     opts = opts or {}
-    local root = M.normalize_project_root(opts.project_root)
+    local root = normalize_project_root(opts.project_root)
     M.set_current_project(root)
 
     M:_ensure_client(function(err)
@@ -468,7 +474,7 @@ end
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.start_turn(input, opts, callback)
     opts = opts or {}
-    local root = M.normalize_project_root(opts.project_root)
+    local root = normalize_project_root(opts.project_root)
     M.set_current_project(root)
 
     local function send(thread_id)
@@ -528,7 +534,7 @@ function M.interrupt(opts, callback)
     end
     opts = opts or {}
 
-    local root = M.normalize_project_root(opts.project_root)
+    local root = normalize_project_root(opts.project_root)
     local state = M._ensure_project_state(root)
     local thread_id = state.thread_id
     local turn_id = state.turn_id
@@ -549,7 +555,7 @@ end
 ---@param project_root? string
 ---@return table|nil
 function M.current_thread(project_root)
-    local root = M.normalize_project_root(project_root or M.state.current_project_root)
+    local root = normalize_project_root(project_root or M.state.current_project_root)
     local state = M._ensure_project_state(root)
     return state.thread_id and M.state.threads[state.thread_id] or nil
 end
