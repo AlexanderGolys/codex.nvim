@@ -267,8 +267,13 @@ function M:_register_notifications()
     end
 
     client:on_notification("thread/started", function(params)
-        M:_upsert_thread(params.thread)
-        local thread_id = params.thread and params.thread.id or nil
+        local thread_obj = params.thread
+        local thread_id = (thread_obj and thread_obj.id) or params.threadId
+        if thread_obj then
+            M:_upsert_thread(thread_obj)
+        elseif thread_id then
+            M:_upsert_thread({ id = thread_id })
+        end
         local root = M:_thread_project_root(thread_id)
         M:_set_project_current(root, thread_id, M.state.current_turn_id)
         M:_emit()
@@ -376,9 +381,18 @@ function M.start_thread(params, callback)
         request.project_root = nil
 
         M.client:request("thread/start", request, function(request_err, result)
-            if not request_err and result and result.thread then
-                M:_upsert_thread(result.thread)
-                M:_set_project_current(root, result.thread.id, nil)
+            if not request_err and result then
+                local thread_obj = result.thread
+                local thread_id = (thread_obj and thread_obj.id) or result.threadId
+                if thread_obj then
+                    M:_upsert_thread(thread_obj)
+                elseif thread_id then
+                    M:_upsert_thread({ id = thread_id })
+                end
+
+                if thread_id then
+                    M:_set_project_current(root, thread_id, nil)
+                end
                 M:_emit()
             end
 
