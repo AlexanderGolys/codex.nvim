@@ -434,6 +434,111 @@ function M.list_threads(params, callback)
     end)
 end
 
+---@param thread_obj table
+---@return string
+local function inferred_thread_root(thread_obj)
+    local thread_root = thread_obj and (thread_obj.cwd or thread_obj.projectRoot) or nil
+    if not thread_root or thread_root == "" then
+        return ""
+    end
+
+    return normalize_project_root(thread_root)
+end
+
+---@param thread_obj table
+---@return string
+local function thread_sort_key(thread_obj)
+    return tostring(
+        thread_obj.updatedAt
+            or thread_obj.lastActivityAt
+            or thread_obj.startedAt
+            or thread_obj.id
+            or ""
+    )
+end
+
+---@param root string
+---@param callback fun(err: table|nil, result: table|nil)
+function M.ensure_chat_thread(root, callback)
+    M.set_current_project(root)
+
+    local current = M.current_thread(root)
+    if current then
+        callback(nil, { thread = current, source = "current" })
+        return
+    end
+
+    M:_ensure_client(function(err)
+        if err then
+            callback(err, nil)
+            return
+        end
+
+        M.client:request("thread/list", {
+            archived = false,
+            limit = config.get().thread_list_limit,
+        }, function(request_err, result)
+            if request_err then
+                callback(request_err, nil)
+                return
+            end
+
+            local threads = result and result.data or {}
+            for _, thread_obj in ipairs(threads) do
+                M:_upsert_thread(thread_obj)
+            end
+
+            table.sort(threads, function(left, right)
+                return thread_sort_key(left) > thread_sort_key(right)
+            end)
+
+            local project_candidate = nil
+            local global_candidate = nil
+            for _, thread_obj in ipairs(threads) do
+                local thread_root = inferred_thread_root(thread_obj)
+                if root ~= "" and not project_candidate and thread_root == root then
+                    project_candidate = thread_obj
+                end
+                if not global_candidate and thread_root == "" then
+                    global_candidate = thread_obj
+                end
+            end
+
+            local candidate = project_candidate
+            if not candidate and root == "" then
+                candidate = global_candidate
+            end
+
+            if candidate and candidate.id then
+                M.resume_thread(candidate.id, { project_root = root }, function(resume_err, resume_result)
+                    if resume_err then
+                        callback(resume_err, nil)
+                        return
+                    end
+
+                    callback(nil, {
+                        thread = resume_result and resume_result.thread or M.current_thread(root),
+                        source = root == "" and "global" or "project",
+                    })
+                end)
+                return
+            end
+
+            M.start_thread({ project_root = root }, function(start_err, start_result)
+                if start_err then
+                    callback(start_err, nil)
+                    return
+                end
+
+                callback(nil, {
+                    thread = start_result and start_result.thread or M.current_thread(root),
+                    source = "new",
+                })
+            end)
+        end)
+    end)
+end
+
 ---@param thread_id string
 ---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)

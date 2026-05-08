@@ -757,14 +757,7 @@ function M.render_lines()
     local highlights = {}
     local current = thread.current_thread(M.project_root)
 
-    if not current then
-        lines = {
-            "Codex IDE",
-            "",
-            "No thread is open.",
-            "Use :CodexNew {prompt} to start.",
-        }
-    else
+    if current then
         table.insert(lines, ("Thread: %s"):format(current.name or current.preview or current.id))
         table.insert(lines, ("Status: %s"):format(current.status and current.status.type or "unknown"))
         if status_mode() == "chat_footer" then
@@ -789,6 +782,12 @@ function M.render_lines()
         if #lines == 3 then
             table.insert(lines, "No messages yet.")
         end
+    else
+        lines = {
+            "Codex IDE",
+            "",
+            "Preparing thread...",
+        }
     end
 
     append_bottom_input(lines, highlights)
@@ -882,7 +881,7 @@ function M.open()
 
     local current = thread.current_thread(project_root)
     if not current then
-        thread.start_thread({ project_root = project_root }, function(err)
+        thread.ensure_chat_thread(project_root, function(err)
             if err then
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
                 return
