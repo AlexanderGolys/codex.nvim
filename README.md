@@ -101,7 +101,7 @@ require("codex_ide").setup({
         toggle_chat = "<leader>kk",
         chat = {
             close = "q",
-            send = { "i", "s" },
+            send = "<CR>",
             interrupt = "x",
         },
     },
@@ -111,6 +111,8 @@ require("codex_ide").setup({
 `chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts.
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
+
+The chat surface renders conversation history with wrapping enabled and keeps a `Codex>` input line at the bottom. Press the configured `keymaps.chat.send` mapping to submit the input line.
 
 ## Detailed Implementation Plan
 

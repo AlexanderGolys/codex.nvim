@@ -51,7 +51,7 @@ M.defaults = {
         toggle_chat = "<leader>kk",
         chat = {
             close = "q",
-            send = { "i", "s" },
+            send = "<CR>",
             interrupt = "x",
         },
     },

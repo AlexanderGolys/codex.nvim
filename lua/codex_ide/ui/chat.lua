@@ -1,6 +1,8 @@
 local thread = require("codex_ide.thread")
 local config = require("codex_ide.config")
 
+local input_prefix = "Codex> "
+
 ---@class CodexIdeChatUi
 ---@field win any
 ---@field buf integer|nil
@@ -124,7 +126,7 @@ local function snacks_keys(maps)
 
     each_key(maps.send, function(lhs)
         keys[lhs] = function()
-            M.send()
+            M.submit_input()
         end
     end)
 
@@ -143,9 +145,19 @@ local function apply_buffer_keymaps(maps)
         return
     end
 
+    if maps.close then
+        vim.keymap.set("n", maps.close, function()
+            M.close()
+        end, { buffer = M.buf, nowait = true })
+    end
+
     each_key(maps.send, function(lhs)
         vim.keymap.set("n", lhs, function()
-            M.send()
+            M.submit_input()
+        end, { buffer = M.buf, nowait = true })
+
+        vim.keymap.set("i", lhs, function()
+            M.submit_input()
         end, { buffer = M.buf, nowait = true })
     end)
 
@@ -154,6 +166,21 @@ local function apply_buffer_keymaps(maps)
             interrupt()
         end, { buffer = M.buf, nowait = true })
     end
+end
+
+---@return string
+local function current_input()
+    if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
+        return ""
+    end
+
+    local last_line = vim.api.nvim_buf_line_count(M.buf)
+    local line = vim.api.nvim_buf_get_lines(M.buf, last_line - 1, last_line, false)[1] or ""
+    if not vim.startswith(line, input_prefix) then
+        return ""
+    end
+
+    return line:sub(#input_prefix + 1)
 end
 
 ---@param item table
@@ -226,6 +253,9 @@ function M.render_lines()
         table.insert(lines, "No messages yet.")
     end
 
+    table.insert(lines, "")
+    table.insert(lines, input_prefix)
+
     return lines
 end
 
@@ -234,13 +264,15 @@ function M.refresh()
         return
     end
 
+    local input = current_input()
     local lines = M.render_lines()
+    lines[#lines] = input_prefix .. input
+
     vim.bo[M.buf].modifiable = true
     vim.api.nvim_buf_set_lines(M.buf, 0, -1, false, lines)
-    vim.bo[M.buf].modifiable = false
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
-        vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines, 1), 0 })
+        vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines, 1), #lines[#lines] })
     end
 end
 
@@ -252,6 +284,18 @@ function M.close()
 
     vim.api.nvim_win_close(M.win.win, true)
     M.win = nil
+end
+
+function M.submit_input()
+    local input = vim.trim(current_input())
+    if input == "" then
+        return
+    end
+
+    local last_line = vim.api.nvim_buf_line_count(M.buf)
+    vim.api.nvim_buf_set_lines(M.buf, last_line - 1, last_line, false, { input_prefix })
+    M.send(input)
+    M.refresh()
 end
 
 function M.toggle()
@@ -282,7 +326,7 @@ function M.send(prompt)
         return
     end
 
-    vim.ui.input({ prompt = "Codex> " }, do_send)
+    M.submit_input()
 end
 
 function M.open()
@@ -296,6 +340,7 @@ function M.open()
     vim.bo[M.buf].buftype = "nofile"
     vim.bo[M.buf].bufhidden = "hide"
     vim.bo[M.buf].filetype = "markdown"
+    vim.bo[M.buf].modifiable = true
 
     local maps = chat_keymaps()
     local window = config.get().chat_window
@@ -327,6 +372,12 @@ function M.open()
             title = window.title,
         })
         M.win = { win = win }
+    end
+
+    if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+        vim.wo[M.win.win].wrap = true
+        vim.wo[M.win.win].linebreak = true
+        vim.wo[M.win.win].breakindent = true
     end
 
     apply_buffer_keymaps(maps)
