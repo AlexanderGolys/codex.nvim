@@ -6,6 +6,20 @@ local function notify_error(err)
     vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
 end
 
+---@param lhs string
+---@return string|nil
+local function localleader_alias(lhs)
+    if type(lhs) ~= "string" then
+        return nil
+    end
+
+    if not vim.startswith(lhs, "<leader>") then
+        return nil
+    end
+
+    return "<localleader>" .. lhs:sub(#"<leader>" + 1)
+end
+
 ---@param root table
 function M.setup(root)
     if did_setup then
@@ -46,11 +60,23 @@ function M.setup(root)
         root.chat().open()
     end, { desc = "Open the Codex chat surface" })
 
+    vim.api.nvim_create_user_command("CodexToggle", function()
+        root.chat().toggle()
+    end, { desc = "Toggle the Codex chat surface" })
+
     local keymaps = require("codex_ide.config").get().keymaps
     if keymaps ~= false and keymaps.toggle_chat then
-        vim.keymap.set("n", keymaps.toggle_chat, function()
-            root.chat().toggle()
-        end, { desc = "Toggle Codex chat" })
+        local mappings = { keymaps.toggle_chat }
+        local alias = localleader_alias(keymaps.toggle_chat)
+        if alias then
+            table.insert(mappings, alias)
+        end
+
+        for _, lhs in ipairs(mappings) do
+            vim.keymap.set("n", lhs, "<cmd>CodexToggle<CR>", { desc = "Toggle Codex chat", silent = true })
+            vim.keymap.set("i", lhs, "<Esc><cmd>CodexToggle<CR>", { desc = "Toggle Codex chat", silent = true })
+            vim.keymap.set("t", lhs, "<C-\\><C-n><cmd>CodexToggle<CR>", { desc = "Toggle Codex chat", silent = true })
+        end
     end
 
     vim.api.nvim_create_user_command("CodexNew", function(command)

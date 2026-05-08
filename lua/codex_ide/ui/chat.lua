@@ -886,9 +886,8 @@ function M.open()
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
                 return
             end
-            M.open()
+            M.refresh()
         end)
-        return
     end
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then

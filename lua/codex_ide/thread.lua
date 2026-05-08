@@ -413,7 +413,15 @@ function M.resume_thread(thread_id, opts, callback)
             if not request_err and result and result.thread then
                 M:_upsert_thread(result.thread)
                 local mapped_root = M:_thread_project_root(result.thread.id)
-                M:_set_project_current(mapped_root, result.thread.id, nil)
+                -- Keep the explicit caller root authoritative for current context.
+                if root ~= "" then
+                    M:_set_project_current(root, result.thread.id, nil)
+                    if mapped_root ~= "" and mapped_root ~= root then
+                        M:_set_project_current(mapped_root, result.thread.id, nil)
+                    end
+                else
+                    M:_set_project_current(mapped_root, result.thread.id, nil)
+                end
                 M:_emit()
             end
 
@@ -594,7 +602,14 @@ function M.read_thread(thread_id, opts, callback)
             if not request_err and result and result.thread then
                 M:_upsert_thread(result.thread)
                 local mapped_root = M:_thread_project_root(result.thread.id)
-                M:_set_project_current(mapped_root, result.thread.id, nil)
+                if root ~= "" then
+                    M:_set_project_current(root, result.thread.id, nil)
+                    if mapped_root ~= "" and mapped_root ~= root then
+                        M:_set_project_current(mapped_root, result.thread.id, nil)
+                    end
+                else
+                    M:_set_project_current(mapped_root, result.thread.id, nil)
+                end
                 M:_emit()
             end
 
