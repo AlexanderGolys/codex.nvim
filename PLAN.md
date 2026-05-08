@@ -95,6 +95,14 @@ end-to-end IDE flows. Chat polish can come later.
   sandbox/permission preferences.
 - Add basic status metadata in the chat surface: model, cwd, active turn,
   thread id, and token usage.
+- Improve the chat feed renderer:
+  - separate turns with user-message blocks
+  - keep normal `agentMessage` text unboxed
+  - render non-text activity as boxed feed items, including reasoning, plans,
+    commands, file changes, MCP/dynamic tools, web search, images, review mode,
+    context compaction, and hook prompts
+  - reuse boxed styling later for synthetic plugin/system events such as auth,
+    app-server disconnects, model switches, approvals, and MCP server status
 
 ### Phase 4: Review, Diff, And Approvals - Remaining
 

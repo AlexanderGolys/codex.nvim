@@ -3,7 +3,26 @@ local config = require("codex_ide.config")
 
 local input_left_padding = 4
 local input_box_height = 3
+local block_left_padding = 4
+local block_inner_padding = 6
+local feed_namespace = vim.api.nvim_create_namespace("codex_ide_chat_feed")
 local input_namespace = vim.api.nvim_create_namespace("codex_ide_chat_input")
+local boxed_item_types = {
+    plan = true,
+    reasoning = true,
+    commandExecution = true,
+    fileChange = true,
+    mcpToolCall = true,
+    dynamicToolCall = true,
+    collabAgentToolCall = true,
+    webSearch = true,
+    imageView = true,
+    imageGeneration = true,
+    enteredReviewMode = true,
+    exitedReviewMode = true,
+    contextCompaction = true,
+    hookPrompt = true,
+}
 
 ---@class CodexIdeChatUi
 ---@field win any
@@ -11,6 +30,7 @@ local input_namespace = vim.api.nvim_create_namespace("codex_ide_chat_input")
 local M = {
     win = nil,
     buf = nil,
+    line_highlights = {},
 }
 
 local function snacks()
@@ -89,6 +109,28 @@ local function define_style_highlights(style)
         vim.api.nvim_set_hl(0, "CodexIdeChatInputPlaceholder", {
             bg = style.input_background,
             fg = style.input_placeholder ~= false and style.input_placeholder or nil,
+        })
+    end
+
+    if style.user_message_background and style.user_message_background ~= false then
+        vim.api.nvim_set_hl(0, "CodexIdeChatUserMessage", { bg = style.user_message_background })
+        vim.api.nvim_set_hl(0, "CodexIdeChatUserMessageTitle", {
+            bg = style.user_message_background,
+            fg = style.item_title ~= false and style.item_title or nil,
+            bold = true,
+        })
+    end
+
+    if style.item_background and style.item_background ~= false then
+        vim.api.nvim_set_hl(0, "CodexIdeChatItem", { bg = style.item_background })
+        vim.api.nvim_set_hl(0, "CodexIdeChatItemTitle", {
+            bg = style.item_background,
+            fg = style.item_title ~= false and style.item_title or nil,
+            bold = true,
+        })
+        vim.api.nvim_set_hl(0, "CodexIdeChatItemMuted", {
+            bg = style.item_background,
+            fg = style.item_muted ~= false and style.item_muted or nil,
         })
     end
 end
@@ -248,13 +290,95 @@ local function window_height()
     return vim.api.nvim_win_get_height(M.win.win)
 end
 
+---@return "statusline"|"chat_footer"|false
+local function status_mode()
+    local status = config.get().chat_window.status
+    if status == false then
+        return false
+    end
+
+    return (status and status.mode) or "statusline"
+end
+
+---@param token_usage table|nil
+---@return string
+local function context_size(token_usage)
+    if not token_usage then
+        return "n/a"
+    end
+
+    local total = token_usage.total
+        or token_usage.totalTokens
+        or token_usage.total_tokens
+        or token_usage.tokens
+    if type(total) == "number" then
+        return tostring(total)
+    end
+
+    local prompt = token_usage.promptTokens or token_usage.inputTokens or token_usage.input_tokens
+    local completion = token_usage.completionTokens or token_usage.outputTokens or token_usage.output_tokens
+    if type(prompt) == "number" or type(completion) == "number" then
+        return tostring((prompt or 0) + (completion or 0))
+    end
+
+    return "n/a"
+end
+
+---@param current table|nil
+---@return string
+local function current_model(current)
+    if not current then
+        return "unknown"
+    end
+
+    local model = current.model
+        or current.modelId
+        or current.modelSlug
+        or (current.status and (current.status.model or current.status.modelId))
+    if model and model ~= "" then
+        return tostring(model)
+    end
+
+    local turns = thread.current_turns()
+    for turn_index = #turns, 1, -1 do
+        for item_index = #(turns[turn_index].items or {}), 1, -1 do
+            local item = turns[turn_index].items[item_index]
+            if item and item.model and item.model ~= "" then
+                return tostring(item.model)
+            end
+        end
+    end
+
+    return "unknown"
+end
+
+---@param current table|nil
+---@return string
+local function status_text(current)
+    local cwd = (vim.uv or vim.loop).cwd() or ""
+    local thread_id = current and current.id or thread.state.current_thread_id
+    local usage = thread_id and thread.state.token_usage[thread_id] or nil
+    return ("model: %s | cwd: %s | context: %s"):format(current_model(current), cwd, context_size(usage))
+end
+
 ---@param lines string[]
-local function append_bottom_input(lines)
+---@param highlights table<integer, string|nil>
+local function insert_top_padding(lines, highlights)
+    for line = #lines, 1, -1 do
+        highlights[line + 1] = highlights[line]
+    end
+    highlights[1] = nil
+    table.insert(lines, 1, "")
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+local function append_bottom_input(lines, highlights)
     local height = window_height()
     if height then
         local body_height = math.max(height - input_box_height, 0)
         while #lines < body_height do
-            table.insert(lines, 1, "")
+            insert_top_padding(lines, highlights)
         end
     else
         table.insert(lines, "")
@@ -263,6 +387,251 @@ local function append_bottom_input(lines)
     table.insert(lines, "")
     table.insert(lines, (" "):rep(input_left_padding))
     table.insert(lines, "")
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+---@param text string
+---@param highlight? string
+local function push_line(lines, highlights, text, highlight)
+    table.insert(lines, text)
+    highlights[#lines] = highlight
+end
+
+---@param value any
+---@return string
+local function display_value(value)
+    if value == nil then
+        return ""
+    end
+
+    if type(value) == "string" then
+        return value
+    end
+
+    return vim.inspect(value)
+end
+
+---@param item table
+---@return string
+local function item_title(item)
+    if item.type == "plan" then
+        return "Plan"
+    end
+
+    if item.type == "reasoning" then
+        return "Reasoning"
+    end
+
+    if item.type == "commandExecution" then
+        return ("Command [%s]"):format(item.status or "unknown")
+    end
+
+    if item.type == "fileChange" then
+        return ("File change [%s]"):format(item.status or "unknown")
+    end
+
+    if item.type == "mcpToolCall" then
+        return ("MCP tool [%s]"):format(item.status or "unknown")
+    end
+
+    if item.type == "dynamicToolCall" then
+        return ("Tool [%s]"):format(item.status or "unknown")
+    end
+
+    if item.type == "collabAgentToolCall" then
+        return ("Agent tool [%s]"):format(item.status or "unknown")
+    end
+
+    if item.type == "webSearch" then
+        return "Web search"
+    end
+
+    if item.type == "imageView" then
+        return "Image viewed"
+    end
+
+    if item.type == "imageGeneration" then
+        return ("Image generation [%s]"):format(item.status or "unknown")
+    end
+
+    if item.type == "enteredReviewMode" then
+        return "Entered review mode"
+    end
+
+    if item.type == "exitedReviewMode" then
+        return "Exited review mode"
+    end
+
+    if item.type == "contextCompaction" then
+        return "Context compacted"
+    end
+
+    if item.type == "hookPrompt" then
+        return "Hook prompt"
+    end
+
+    return item.type or "Item"
+end
+
+---@param item table
+---@return string[]
+local function user_message_lines(item)
+    local chunks = {}
+    for _, content in ipairs(item.content or {}) do
+        if content.text then
+            table.insert(chunks, content.text)
+        elseif content.path then
+            table.insert(chunks, ("@%s"):format(content.path))
+        end
+    end
+
+    local text = table.concat(chunks, " ")
+    if text == "" then
+        return { "(empty message)" }
+    end
+
+    return vim.split(text, "\n", { plain = true })
+end
+
+---@param item table
+---@return string[]
+local function boxed_item_lines(item)
+    if item.type == "plan" then
+        return vim.split(item.text or "", "\n", { plain = true })
+    end
+
+    if item.type == "reasoning" then
+        local content = item.summary or item.content or {}
+        if #content == 0 then
+            return { "No reasoning summary yet." }
+        end
+        return content
+    end
+
+    if item.type == "commandExecution" then
+        local lines = { item.command or "" }
+        if item.cwd then
+            table.insert(lines, ("cwd: %s"):format(item.cwd))
+        end
+        if item.exitCode ~= nil then
+            table.insert(lines, ("exit: %s"):format(item.exitCode))
+        end
+        if item.aggregatedOutput and item.aggregatedOutput ~= "" then
+            vim.list_extend(lines, vim.split(item.aggregatedOutput, "\n", { plain = true }))
+        end
+        return lines
+    end
+
+    if item.type == "fileChange" then
+        return { ("%d file update(s)"):format(#(item.changes or {})) }
+    end
+
+    if item.type == "mcpToolCall" then
+        return {
+            ("%s/%s"):format(item.server or "server", item.tool or "tool"),
+            display_value(item.arguments),
+            display_value(item.error or item.result),
+        }
+    end
+
+    if item.type == "dynamicToolCall" then
+        return {
+            ("%s%s"):format(item.namespace and (item.namespace .. "/") or "", item.tool or "tool"),
+            display_value(item.arguments),
+        }
+    end
+
+    if item.type == "collabAgentToolCall" then
+        return {
+            item.tool or "agent tool",
+            item.prompt or "",
+            item.model and ("model: %s"):format(item.model) or "",
+        }
+    end
+
+    if item.type == "webSearch" then
+        return { item.query or "" }
+    end
+
+    if item.type == "imageView" then
+        return { item.path or "" }
+    end
+
+    if item.type == "imageGeneration" then
+        return { item.savedPath or item.result or "", item.revisedPrompt or "" }
+    end
+
+    if item.type == "enteredReviewMode" or item.type == "exitedReviewMode" then
+        return { item.review or "" }
+    end
+
+    if item.type == "contextCompaction" then
+        return { "Older context was compacted." }
+    end
+
+    if item.type == "hookPrompt" then
+        local lines = {}
+        for _, fragment in ipairs(item.fragments or {}) do
+            table.insert(lines, display_value(fragment))
+        end
+        return lines
+    end
+
+    return { item.id or "" }
+end
+
+---@param lines string[]
+---@return string[]
+local function compact_lines(lines)
+    local compacted = {}
+    for _, line in ipairs(lines) do
+        if line ~= "" then
+            table.insert(compacted, line)
+        end
+    end
+
+    if #compacted == 0 then
+        return { "" }
+    end
+
+    return compacted
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+---@param title string
+---@param content string[]
+---@param highlight string
+---@param title_highlight? string
+---@param content_highlight? string
+local function push_box(lines, highlights, title, content, highlight, title_highlight, content_highlight)
+    local left = (" "):rep(block_left_padding)
+    local inner = (" "):rep(block_inner_padding)
+
+    push_line(lines, highlights, left, highlight)
+    push_line(lines, highlights, ("%s%s"):format(left, title), title_highlight or highlight)
+    for _, line in ipairs(compact_lines(content)) do
+        push_line(lines, highlights, ("%s%s"):format(inner, line), content_highlight or highlight)
+    end
+    push_line(lines, highlights, left, highlight)
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+local function apply_feed_highlights(lines, highlights)
+    if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
+        return
+    end
+
+    vim.api.nvim_buf_clear_namespace(M.buf, feed_namespace, 0, -1)
+    for line, highlight in pairs(highlights) do
+        if highlight and line <= #lines then
+            vim.api.nvim_buf_set_extmark(M.buf, feed_namespace, line - 1, 0, {
+                line_hl_group = highlight,
+            })
+        end
+    end
 end
 
 ---@param input string
@@ -298,42 +667,45 @@ local function apply_input_highlights(input)
 end
 
 ---@param item table
----@return string[]
-local function format_item(item)
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+local function format_item(item, lines, highlights)
     if item.type == "userMessage" then
-        local chunks = {}
-        for _, content in ipairs(item.content or {}) do
-            if content.text then
-                table.insert(chunks, content.text)
-            elseif content.path then
-                table.insert(chunks, ("@%s"):format(content.path))
-            end
-        end
-        return { "You: " .. table.concat(chunks, " ") }
+        push_box(
+            lines,
+            highlights,
+            "You",
+            user_message_lines(item),
+            "CodexIdeChatUserMessage",
+            "CodexIdeChatUserMessageTitle"
+        )
+        return
     end
 
     if item.type == "agentMessage" then
-        return vim.split("Codex: " .. (item.text or ""), "\n", { plain = true })
+        local agent_lines = vim.split("Codex: " .. (item.text or ""), "\n", { plain = true })
+        for _, line in ipairs(agent_lines) do
+            push_line(lines, highlights, line)
+        end
+        return
     end
 
-    if item.type == "plan" then
-        return vim.split("Plan: " .. (item.text or ""), "\n", { plain = true })
-    end
-
-    if item.type == "commandExecution" then
-        return { ("Command [%s]: %s"):format(item.status or "unknown", item.command or "") }
-    end
-
-    if item.type == "fileChange" then
-        return { ("File change [%s]"):format(item.status or "unknown") }
-    end
-
-    return { ("%s: %s"):format(item.type or "item", item.id or "") }
+    local content_highlight = boxed_item_types[item.type] and "CodexIdeChatItem" or "CodexIdeChatItemMuted"
+    push_box(
+        lines,
+        highlights,
+        item_title(item),
+        boxed_item_lines(item),
+        "CodexIdeChatItem",
+        "CodexIdeChatItemTitle",
+        content_highlight
+    )
 end
 
 ---@return string[]
 function M.render_lines()
     local lines = {}
+    local highlights = {}
     local current = thread.current_thread()
 
     if not current then
@@ -346,11 +718,14 @@ function M.render_lines()
     else
         table.insert(lines, ("Thread: %s"):format(current.name or current.preview or current.id))
         table.insert(lines, ("Status: %s"):format(current.status and current.status.type or "unknown"))
+        if status_mode() == "chat_footer" then
+            table.insert(lines, status_text(current))
+        end
         table.insert(lines, "")
 
         for _, turn in ipairs(thread.current_turns()) do
             for _, item in ipairs(turn.items or {}) do
-                vim.list_extend(lines, format_item(item))
+                format_item(item, lines, highlights)
                 table.insert(lines, "")
             end
         end
@@ -367,7 +742,8 @@ function M.render_lines()
         end
     end
 
-    append_bottom_input(lines)
+    append_bottom_input(lines, highlights)
+    M.line_highlights = highlights
 
     return lines
 end
@@ -383,10 +759,16 @@ function M.refresh()
 
     vim.bo[M.buf].modifiable = true
     vim.api.nvim_buf_set_lines(M.buf, 0, -1, false, lines)
+    apply_feed_highlights(lines, M.line_highlights)
     apply_input_highlights(input)
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.wo[M.win.win].virtualedit = "onemore"
+        if status_mode() == "statusline" then
+            vim.wo[M.win.win].statusline = status_text(thread.current_thread())
+        else
+            vim.wo[M.win.win].statusline = ""
+        end
         vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines - 1, 1), input_left_padding + #input })
     end
 end

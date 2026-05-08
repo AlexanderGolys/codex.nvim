@@ -97,8 +97,15 @@ require("codex_ide").setup({
         title = " Codex IDE ",
         enter = true,
         input_placeholder = "Message Codex",
+        status = {
+            mode = "statusline", -- "statusline" | "chat_footer" | false
+        },
         style = {
             background = "NONE",
+            user_message_background = "#243145",
+            item_background = "#202735",
+            item_title = "#b7c0d8",
+            item_muted = "#7d8597",
             input_background = "#1f2430",
             input_placeholder = "#7d8597",
             winblend = 0,
@@ -126,7 +133,9 @@ By default, `chat_window.style` gives the chat surface no custom background colo
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults.
 
-The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a padded input box anchored to the bottom of the chat window so new messages appear above the composer. The input box uses `chat_window.input_placeholder` when empty and `chat_window.style.input_background` for its background. Press the configured `keymaps.chat.send` mapping to submit the input line.
+The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a padded input box anchored to the bottom of the chat window so new messages appear above the composer. User messages render as turn-separating blocks, normal Codex text stays unboxed, and non-text activity such as reasoning, commands, file changes, tool calls, web search, images, review mode, and context compaction renders as boxed feed items. The input box uses `chat_window.input_placeholder` when empty and `chat_window.style.input_background` for its background. Press the configured `keymaps.chat.send` mapping to submit the input line.
+
+`chat_window.status.mode` controls status placement. Use `"statusline"` to render status in Neovim's window statusline for the chat window (overriding the usual statusline there), `"chat_footer"` to render status as the last metadata line in the chat feed, or `false` to disable it. Current status shows model, cwd, and context token size.
 
 ## Detailed Implementation Plan
 

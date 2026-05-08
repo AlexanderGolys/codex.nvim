@@ -18,10 +18,18 @@
 ---@field title string
 ---@field enter boolean
 ---@field input_placeholder string
+---@field status CodexIdeChatStatusConfig|false
 ---@field style CodexIdeChatWindowStyleConfig|false
+
+---@class CodexIdeChatStatusConfig
+---@field mode "statusline"|"chat_footer"|false
 
 ---@class CodexIdeChatWindowStyleConfig
 ---@field background string|false
+---@field user_message_background string|false
+---@field item_background string|false
+---@field item_title string|false
+---@field item_muted string|false
 ---@field input_background string|false
 ---@field input_placeholder string|false
 ---@field winblend integer
@@ -56,8 +64,15 @@ M.defaults = {
         title = " Codex IDE ",
         enter = true,
         input_placeholder = "Message Codex",
+        status = {
+            mode = "statusline",
+        },
         style = {
             background = "NONE",
+            user_message_background = "#243145",
+            item_background = "#202735",
+            item_title = "#b7c0d8",
+            item_muted = "#7d8597",
             input_background = "#1f2430",
             input_placeholder = "#7d8597",
             winblend = 0,
