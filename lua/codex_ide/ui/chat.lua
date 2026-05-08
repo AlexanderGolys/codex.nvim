@@ -880,6 +880,18 @@ function M.open()
     M.project_root = project_root
     thread.set_current_project(project_root)
 
+    local current = thread.current_thread(project_root)
+    if not current then
+        thread.start_thread({ project_root = project_root }, function(err)
+            if err then
+                vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
+                return
+            end
+            M.open()
+        end)
+        return
+    end
+
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.api.nvim_set_current_win(M.win.win)
         M.refresh()
