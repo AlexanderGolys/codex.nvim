@@ -40,10 +40,41 @@ M.state = {
 ---@type function[]
 M.listeners = {}
 
----@param project_root string|nil
+---@param project_root any
+---@return string|nil
+local function coerce_project_root(project_root)
+    if type(project_root) == "string" then
+        if project_root == "" then
+            return nil
+        end
+        return project_root
+    end
+
+    if type(project_root) ~= "table" then
+        return nil
+    end
+
+    local uri = project_root.uri or project_root.href
+    if type(uri) == "string" and vim.startswith(uri, "file://") then
+        local ok, path = pcall(vim.uri_to_fname, uri)
+        if ok and type(path) == "string" and path ~= "" then
+            return path
+        end
+    end
+
+    local path = project_root.path
+    if type(path) == "string" and path ~= "" then
+        return path
+    end
+
+    return nil
+end
+
+---@param project_root any
 ---@return string
 local function normalize_project_root(project_root)
-    local resolved = project_root and vim.fs.normalize(project_root) or project.current_project()
+    local coerced = coerce_project_root(project_root)
+    local resolved = coerced and vim.fs.normalize(coerced) or project.current_project()
     return resolved or ""
 end
 
