@@ -91,6 +91,33 @@ local function result_thread_id(result)
     return (thread_obj and thread_obj.id) or (result and result.threadId) or nil
 end
 
+---@param root string
+---@param thread_obj table|nil
+---@param fallback_thread_id string|nil
+---@return table|nil
+local function ensure_selected_thread(root, thread_obj, fallback_thread_id)
+    local thread_id = (thread_obj and thread_obj.id) or fallback_thread_id
+    if not thread_id then
+        return nil
+    end
+
+    if thread_obj then
+        M:_upsert_thread(thread_obj)
+    else
+        M:_upsert_thread({ id = thread_id })
+    end
+
+    M:_set_project_current(root, thread_id, nil)
+
+    local mapped_root = M:_thread_project_root(thread_id)
+    if mapped_root ~= "" and mapped_root ~= root then
+        M:_set_project_current(mapped_root, thread_id, nil)
+    end
+
+    M:_emit()
+    return M.state.threads[thread_id]
+end
+
 ---@param project_root string|nil
 ---@return string
 function M.normalize_project_root(project_root)
@@ -591,8 +618,14 @@ function M.ensure_chat_thread(root, callback)
                         return
                     end
 
+                    local thread_obj = ensure_selected_thread(
+                        root,
+                        result_thread(resume_result) or M.current_thread(root),
+                        result_thread_id(resume_result) or candidate.id
+                    )
+
                     callback(nil, {
-                        thread = result_thread(resume_result) or M.current_thread(root),
+                        thread = thread_obj,
                         source = root == "" and "global" or "project",
                     })
                 end)
@@ -605,8 +638,14 @@ function M.ensure_chat_thread(root, callback)
                     return
                 end
 
+                local thread_obj = ensure_selected_thread(
+                    root,
+                    result_thread(start_result) or M.current_thread(root),
+                    result_thread_id(start_result)
+                )
+
                 callback(nil, {
-                    thread = result_thread(start_result) or M.current_thread(root),
+                    thread = thread_obj,
                     source = "new",
                 })
             end)
