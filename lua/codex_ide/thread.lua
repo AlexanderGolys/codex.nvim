@@ -80,15 +80,43 @@ end
 
 ---@param result table|nil
 ---@return table|nil
+local function result_payload(result)
+    if type(result) ~= "table" then
+        return nil
+    end
+
+    if type(result.data) == "table" then
+        return result.data
+    end
+
+    return result
+end
+
+---@param result table|nil
+---@return table|nil
 local function result_thread(result)
-    return result and result.thread or nil
+    local payload = result_payload(result)
+    if not payload then
+        return nil
+    end
+
+    if type(payload.thread) == "table" then
+        return payload.thread
+    end
+
+    if type(payload.id) == "string" then
+        return payload
+    end
+
+    return nil
 end
 
 ---@param result table|nil
 ---@return string|nil
 local function result_thread_id(result)
+    local payload = result_payload(result)
     local thread_obj = result_thread(result)
-    return (thread_obj and thread_obj.id) or (result and result.threadId) or nil
+    return (thread_obj and thread_obj.id) or (payload and payload.threadId) or nil
 end
 
 ---@param root string
