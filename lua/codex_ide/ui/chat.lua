@@ -106,16 +106,22 @@ end
 ---@param win integer
 ---@param style CodexIdeChatWindowStyleConfig|false
 local function apply_window_style(win, style)
-    if not style or not vim.api.nvim_win_is_valid(win) then
+    if not vim.api.nvim_win_is_valid(win) then
         return
     end
 
     local window_highlights = hl.winhighlight(style)
+    local statusline_highlights = ("StatusLine:%s,StatusLineNC:%s"):format(
+        hl.groups.chat_input,
+        hl.groups.chat_input
+    )
     if window_highlights and window_highlights ~= "" then
-        vim.wo[win].winhighlight = window_highlights
+        vim.wo[win].winhighlight = ("%s,%s"):format(window_highlights, statusline_highlights)
+    else
+        vim.wo[win].winhighlight = statusline_highlights
     end
 
-    if style.winblend then
+    if style and style.winblend then
         vim.wo[win].winblend = style.winblend
     end
 end
@@ -840,11 +846,7 @@ function M.refresh()
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.wo[M.win.win].virtualedit = "onemore"
-        if status_mode() == "statusline" then
-            vim.wo[M.win.win].statusline = status_text(thread.current_thread(M.project_root))
-        else
-            vim.wo[M.win.win].statusline = ""
-        end
+        vim.wo[M.win.win].statusline = " "
         vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines - 1, 1), input_left_padding + #input })
     end
 end
