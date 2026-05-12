@@ -35,6 +35,12 @@ local uv = vim.uv or vim.loop
 ---@field turnId string|nil
 ---@field text string|nil
 
+---@class CodexIdeItemSeed
+---@field type string|nil
+---@field threadId string|nil
+---@field turnId string|nil
+---@field text string|nil
+
 ---@class CodexIdeTokenUsage
 ---@field total integer|nil
 ---@field input integer|nil
@@ -228,6 +234,7 @@ local function result_thread(result)
     end
 
     if type(payload.id) == "string" then
+        ---@cast payload CodexIdeThreadRecord
         return payload
     end
 
@@ -477,7 +484,7 @@ end
 --- Return an existing item from cache or create a base record for streaming updates.
 ---@param item_id string
 ---@param item_type string
----@param fields? CodexIdeItemRecord
+---@param fields? CodexIdeItemSeed
 ---@return CodexIdeItemRecord
 function M._ensure_item(item_id, item_type, fields)
     local item = M.state.items[item_id]
