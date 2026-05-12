@@ -1,5 +1,6 @@
 local thread = require("codex_ide.thread")
 local config = require("codex_ide.config")
+local hl = require("codex_ide.highlights")
 local project = require("codex_ide.project")
 
 local input_left_padding = 4
@@ -101,63 +102,6 @@ local function fallback_geometry(window, width, height)
     return { row = 1, col = 0, width = width, height = height }
 end
 
----@param style CodexIdeChatWindowStyleConfig|false
-local function define_style_highlights(style)
-    if not style then
-        return
-    end
-
-    if style.background ~= false then
-        vim.api.nvim_set_hl(0, "CodexIdeChatNormal", { bg = style.background })
-    end
-
-    if style.input_background and style.input_background ~= false then
-        vim.api.nvim_set_hl(0, "CodexIdeChatInput", { bg = style.input_background })
-        vim.api.nvim_set_hl(0, "CodexIdeChatInputPlaceholder", {
-            bg = style.input_background,
-            fg = style.input_placeholder ~= false and style.input_placeholder or nil,
-        })
-    end
-
-    if style.user_message_background and style.user_message_background ~= false then
-        vim.api.nvim_set_hl(0, "CodexIdeChatUserMessage", { bg = style.user_message_background })
-        vim.api.nvim_set_hl(0, "CodexIdeChatUserMessageTitle", {
-            bg = style.user_message_background,
-            fg = style.item_title ~= false and style.item_title or nil,
-            bold = true,
-        })
-    end
-
-    if style.item_background and style.item_background ~= false then
-        vim.api.nvim_set_hl(0, "CodexIdeChatItem", { bg = style.item_background })
-        vim.api.nvim_set_hl(0, "CodexIdeChatItemTitle", {
-            bg = style.item_background,
-            fg = style.item_title ~= false and style.item_title or nil,
-            bold = true,
-        })
-        vim.api.nvim_set_hl(0, "CodexIdeChatItemMuted", {
-            bg = style.item_background,
-            fg = style.item_muted ~= false and style.item_muted or nil,
-        })
-    end
-end
-
----@param style CodexIdeChatWindowStyleConfig|false
----@return string|nil
-local function winhighlight(style)
-    if not style or style.winhighlight == false then
-        return nil
-    end
-
-    local parts = {}
-    for from, to in pairs(style.winhighlight or {}) do
-        table.insert(parts, ("%s:%s"):format(from, to))
-    end
-
-    table.sort(parts)
-    return table.concat(parts, ",")
-end
-
 ---@param win integer
 ---@param style CodexIdeChatWindowStyleConfig|false
 local function apply_window_style(win, style)
@@ -165,9 +109,9 @@ local function apply_window_style(win, style)
         return
     end
 
-    local highlights = winhighlight(style)
-    if highlights and highlights ~= "" then
-        vim.wo[win].winhighlight = highlights
+    local window_highlights = hl.winhighlight(style)
+    if window_highlights and window_highlights ~= "" then
+        vim.wo[win].winhighlight = window_highlights
     end
 
     if style.winblend then
@@ -734,7 +678,7 @@ local function apply_input_highlights(input)
     local start_line = math.max(line_count - input_box_height, 0)
     for line = start_line, line_count - 1 do
         vim.api.nvim_buf_set_extmark(M.buf, input_namespace, line, 0, {
-            line_hl_group = "CodexIdeChatInput",
+            line_hl_group = hl.groups.chat_input,
         })
     end
 
@@ -748,7 +692,7 @@ local function apply_input_highlights(input)
     end
 
     vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, input_left_padding, {
-        virt_text = { { placeholder, "CodexIdeChatInputPlaceholder" } },
+        virt_text = { { placeholder, hl.groups.chat_input_placeholder } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
     })
@@ -764,8 +708,8 @@ local function format_item(item, lines, highlights)
             highlights,
             "You",
             user_message_lines(item),
-            "CodexIdeChatUserMessage",
-            "CodexIdeChatUserMessageTitle"
+            hl.groups.chat_user_message,
+            hl.groups.chat_user_message_title
         )
         return
     end
@@ -778,14 +722,14 @@ local function format_item(item, lines, highlights)
         return
     end
 
-    local content_highlight = boxed_item_types[item.type] and "CodexIdeChatItem" or "CodexIdeChatItemMuted"
+    local content_highlight = boxed_item_types[item.type] and hl.groups.chat_item or hl.groups.chat_item_muted
     push_box(
         lines,
         highlights,
         item_title(item),
         boxed_item_lines(item),
-        "CodexIdeChatItem",
-        "CodexIdeChatItemTitle",
+        hl.groups.chat_item,
+        hl.groups.chat_item_title,
         content_highlight
     )
 end
@@ -966,7 +910,7 @@ function M.open()
     local maps = chat_keymaps()
     local window = config.get().chat_window
     local position = normalized_position(window.position)
-    define_style_highlights(window.style)
+    hl.define(window.style)
 
     local Snacks = snacks()
     if Snacks then

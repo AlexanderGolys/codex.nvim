@@ -1,3 +1,5 @@
+local highlights = require("codex_ide.highlights")
+
 ---@class CodexIdeConfig
 ---@field codex_cmd string
 ---@field app_server_args string[]
@@ -88,10 +90,10 @@ M.defaults = {
             input_placeholder = "#7d8597",
             winblend = 0,
             winhighlight = {
-                Normal = "CodexIdeChatNormal",
-                NormalFloat = "CodexIdeChatNormal",
-                FloatBorder = "FloatBorder",
-                FloatTitle = "FloatTitle",
+                Normal = highlights.groups.chat_normal,
+                NormalFloat = highlights.groups.chat_normal,
+                FloatBorder = highlights.groups.float_border,
+                FloatTitle = highlights.groups.float_title,
             },
         },
     },
