@@ -266,6 +266,14 @@ local function input_box_bounds()
     return math.max(line_count - input_box_height + 1, 1), line_count
 end
 
+---@param input_bottom integer
+---@param height integer
+---@return integer
+--- Return the latest topline that still keeps the input box anchored at the bottom.
+local function bottom_locked_topline(input_bottom, height)
+    return math.max(input_bottom - height + 1, 1)
+end
+
 --- Keep the viewport bottom-anchored once the full input box is visible.
 local function clamp_scroll_to_input()
     if M.scroll_locking then
@@ -280,8 +288,8 @@ local function clamp_scroll_to_input()
     local win = M.win.win
     local top, bottom = visible_line_range(win)
     local input_top, input_bottom = input_box_bounds()
-    if input_top >= top and input_bottom <= bottom then
-        local target_top = math.max(input_bottom - vim.api.nvim_win_get_height(win) + 1, 1)
+    local target_top = bottom_locked_topline(input_bottom, vim.api.nvim_win_get_height(win))
+    if top > target_top or (input_top >= top and input_bottom <= bottom) then
         vim.api.nvim_win_call(win, function()
             vim.fn.winrestview({ topline = target_top })
         end)
