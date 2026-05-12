@@ -108,6 +108,7 @@ M.defaults = {
 ---@type CodexIdeConfig
 M.options = vim.deepcopy(M.defaults)
 
+--- Merge and apply a partial configuration update over defaults.
 ---@param options? CodexIdeConfig
 ---@return CodexIdeConfig
 function M.setup(options)
@@ -115,6 +116,7 @@ function M.setup(options)
     return M.options
 end
 
+--- Return the active runtime configuration.
 ---@return CodexIdeConfig
 function M.get()
     return M.options

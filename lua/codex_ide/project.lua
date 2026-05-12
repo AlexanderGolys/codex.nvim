@@ -3,6 +3,7 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
+--- Normalize an input buffer handle, falling back to the current buffer.
 ---@param bufnr integer|nil
 ---@return integer
 local function normalize_bufnr(bufnr)
@@ -13,6 +14,7 @@ local function normalize_bufnr(bufnr)
     return vim.api.nvim_get_current_buf()
 end
 
+--- Ask active LSP clients for a workspace root for this buffer.
 ---@param bufnr integer
 ---@return string|nil
 local function lsp_root(bufnr)
@@ -32,6 +34,7 @@ local function lsp_root(bufnr)
     return nil
 end
 
+--- Resolve a git root path from buffer filename or current working directory.
 ---@param bufnr integer
 ---@return string|nil
 local function git_root(bufnr)
@@ -49,6 +52,7 @@ local function git_root(bufnr)
     return nil
 end
 
+--- Resolve a marker-based project root using configured file markers.
 ---@param bufnr integer
 ---@return string|nil
 local function marker_root(bufnr)
@@ -71,6 +75,7 @@ local function marker_root(bufnr)
     return nil
 end
 
+--- Normalize a root path, returning nil for empty/invalid inputs.
 ---@param path string|nil
 ---@return string|nil
 local function normalize_path(path)
@@ -86,6 +91,7 @@ local function normalize_path(path)
     return normalized
 end
 
+--- Resolve the project root for a buffer using configured/custom fallbacks.
 ---@param bufnr integer|nil
 ---@return string|nil
 function M.resolve(bufnr)
@@ -101,12 +107,14 @@ function M.resolve(bufnr)
         or normalize_path(uv.cwd())
 end
 
+--- Return current project root or empty string for callers that prefer string.
 ---@param bufnr integer|nil
 ---@return string
 function M.current_project(bufnr)
     return M.resolve(bufnr) or ""
 end
 
+--- Return a short human-readable project name from a resolved root path.
 ---@param project_root string|nil
 ---@return string
 function M.display_name(project_root)

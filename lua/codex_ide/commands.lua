@@ -2,10 +2,12 @@ local M = {}
 local project = require("codex_ide.project")
 local did_setup = false
 
+--- Show a Vim notification for an error in one consistent style.
 local function notify_error(err)
     vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
 end
 
+--- Convert a global leader key string to a localleader alias for consistency.
 ---@param lhs string
 ---@return string|nil
 local function localleader_alias(lhs)
@@ -20,6 +22,7 @@ local function localleader_alias(lhs)
     return "<localleader>" .. lhs:sub(#"<leader>" + 1)
 end
 
+--- Register plugin commands and keymaps once for user workflows.
 ---@param root table
 function M.setup(root)
     if did_setup then
@@ -28,11 +31,14 @@ function M.setup(root)
 
     did_setup = true
 
+    -- Resolve project root at call time so commands follow buffer context.
     local function current_project_root()
         return project.current_project()
     end
 
+    -- Start the app-server and report initialization result or error.
     vim.api.nvim_create_user_command("CodexStart", function()
+        -- Surface startup failures in UI and print server identity on success.
         root.start(function(err, result)
             if err then
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
@@ -47,19 +53,23 @@ function M.setup(root)
         end)
     end, { desc = "Start and initialize the Codex app-server" })
 
+    -- Stop the running app-server.
     vim.api.nvim_create_user_command("CodexStop", function()
         root.stop()
         vim.notify("Codex app-server stopped", vim.log.levels.INFO, { title = "codex-ide.nvim" })
     end, { desc = "Stop the Codex app-server" })
 
+    -- Inspect the current app-server status in a popup log.
     vim.api.nvim_create_user_command("CodexStatus", function()
         vim.notify(vim.inspect(root.status()), vim.log.levels.INFO, { title = "codex-ide.nvim" })
     end, { desc = "Show Codex app-server client status" })
 
+    -- Open the chat panel.
     vim.api.nvim_create_user_command("CodexChat", function()
         root.chat().open()
     end, { desc = "Open the Codex chat surface" })
 
+    -- Toggle the chat panel.
     vim.api.nvim_create_user_command("CodexToggle", function()
         root.chat().toggle()
     end, { desc = "Toggle the Codex chat surface" })
@@ -79,9 +89,11 @@ function M.setup(root)
         end
     end
 
+    -- Create and select a new thread; optionally send initial text.
     vim.api.nvim_create_user_command("CodexNew", function(command)
         local project_root = current_project_root()
         root.thread().set_current_project(project_root)
+        -- Start the new thread, report failure, then optionally seed the first turn.
         root.thread().start_thread({ project_root = project_root }, function(err)
             if err then
                 notify_error(err)
@@ -98,6 +110,7 @@ function M.setup(root)
         desc = "Start a new Codex thread, optionally with an initial prompt",
     })
 
+    -- Send text to current thread, or open composer when no inline text is supplied.
     vim.api.nvim_create_user_command("CodexSend", function(command)
         local project_root = current_project_root()
         root.thread().set_current_project(project_root)
@@ -108,6 +121,7 @@ function M.setup(root)
         end
 
         root.chat().open()
+        -- Start the turn directly and surface errors.
         root.thread().start_turn(command.args, { project_root = project_root }, function(err)
             if err then
                 notify_error(err)
@@ -118,7 +132,9 @@ function M.setup(root)
         desc = "Send a prompt to the current Codex thread",
     })
 
+    -- Interrupt currently active turn for the active project context.
     vim.api.nvim_create_user_command("CodexInterrupt", function()
+        -- Forward interrupt request and return errors directly.
         root.thread().interrupt({ project_root = current_project_root() }, function(err)
             if err then
                 notify_error(err)
@@ -126,9 +142,11 @@ function M.setup(root)
         end)
     end, { desc = "Interrupt the active Codex turn" })
 
+    -- List threads and resume one via picker selection.
     vim.api.nvim_create_user_command("CodexThreads", function()
         local project_root = current_project_root()
         root.thread().set_current_project(project_root)
+        -- Fetch and present available threads for the current project context.
         root.thread().list_threads({ project_root = project_root }, function(err, result)
             if err then
                 notify_error(err)
@@ -143,14 +161,20 @@ function M.setup(root)
 
             vim.ui.select(threads, {
                 prompt = "Codex threads",
+                -- Render picker rows using preferred thread label fields.
+                -- Render a stable thread label for picker rows.
                 format_item = function(item)
                     return item.name or item.preview or item.id
                 end,
+                -- Resume the selected thread after explicit picker choice.
             }, function(item)
                 if not item then
                     return
                 end
 
+                -- Resume chosen thread and open hydrated UI.
+                -- Resume picked thread and read it into local state.
+                -- Load the selected thread then open chat with current conversation loaded.
                 root.thread().resume_thread(item.id, { project_root = project_root }, function(resume_err)
                     if resume_err then
                         notify_error(resume_err)
@@ -164,6 +188,7 @@ function M.setup(root)
         end)
     end, { desc = "Pick and resume a Codex thread" })
 
+    -- Read an existing thread id (or current thread) into local state + UI.
     vim.api.nvim_create_user_command("CodexRead", function(command)
         local project_root = current_project_root()
         root.thread().set_current_project(project_root)
@@ -174,6 +199,7 @@ function M.setup(root)
             return
         end
 
+        -- Load full thread history and open chat on success.
         root.thread().read_thread(thread_id, { project_root = project_root }, function(err)
             if err then
                 notify_error(err)

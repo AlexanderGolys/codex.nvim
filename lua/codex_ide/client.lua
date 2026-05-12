@@ -8,9 +8,11 @@ local Transport = require("codex_ide.transport")
 ---@field codex_home string|nil
 ---@field platform_family string|nil
 ---@field notification_handlers table<string, function[]>
+--- Protocol client wrapper around the JSON-RPC transport.
 local Client = {}
 Client.__index = Client
 
+--- Build a fresh client bound to a new transport instance.
 ---@return CodexIdeClient
 function Client.new()
     local self = setmetatable({
@@ -25,6 +27,7 @@ function Client.new()
     return self
 end
 
+--- Start transport and initialize the protocol.
 ---@param callback? fun(err: table|nil, result: table|nil)
 function Client:start(callback)
     if self.initialized then
@@ -34,21 +37,25 @@ function Client:start(callback)
         return
     end
 
+    -- Start transport first, then run initialization once the pipe is ready.
     self.transport:start(function()
         self:initialize(callback)
     end)
 end
 
+--- Stop transport and clear initialization state.
 function Client:stop()
     self.transport:stop()
     self.initialized = false
 end
 
+--- Check if transport process is running.
 ---@return boolean
 function Client:is_running()
     return self.transport:is_running()
 end
 
+--- Send the `initialize` request and cache identity metadata.
 ---@param callback? fun(err: table|nil, result: table|nil)
 function Client:initialize(callback)
     if self.initialized then
@@ -60,6 +67,7 @@ function Client:initialize(callback)
 
     local opts = config.get()
 
+    -- Send initialize request and cache identity metadata from server result.
     self:request("initialize", {
         clientInfo = {
             name = opts.client_name,
@@ -69,7 +77,9 @@ function Client:initialize(callback)
         capabilities = {
             experimentalApi = opts.experimental_api,
         },
+    -- Start initialize call and process async initialize reply.
     }, function(err, result)
+        -- Capture initialize result, promote metadata, and notify server-side readiness.
         if err then
             if callback then
                 callback(err, nil)
@@ -89,6 +99,7 @@ function Client:initialize(callback)
     end)
 end
 
+--- Ensure transport and protocol are initialized before proceeding.
 ---@param callback fun(err: table|nil)
 function Client:ensure_started(callback)
     if self.initialized then
@@ -96,11 +107,13 @@ function Client:ensure_started(callback)
         return
     end
 
+    -- Start on-demand before running callback.
     self:start(function(err)
         callback(err)
     end)
 end
 
+--- Send a JSON-RPC request.
 ---@param method string
 ---@param params? table
 ---@param callback? fun(err: table|nil, result: any)
@@ -109,24 +122,28 @@ function Client:request(method, params, callback)
     return self.transport:request(method, params, callback)
 end
 
+--- Send a JSON-RPC notification.
 ---@param method string
 ---@param params? table
 function Client:notify(method, params)
     self.transport:notify(method, params)
 end
 
+--- Register a handler for server push notifications.
 ---@param method string
 ---@param handler function
 function Client:on_notification(method, handler)
     self.transport:on_notification(method, handler)
 end
 
+--- Register a handler for server requests that expect a response.
 ---@param method string
 ---@param handler fun(params: table, message: CodexIdeJsonRpcRequest, transport: CodexIdeTransport): any
 function Client:on_request(method, handler)
     self.transport:on_request(method, handler)
 end
 
+--- Return a compact status object for debug and UI.
 function Client:status()
     return {
         running = self:is_running(),

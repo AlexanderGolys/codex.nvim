@@ -37,6 +37,8 @@ local M = {
     bootstrapping = false,
 }
 
+---@return table|nil
+--- Resolve the snacks.nvim module when available for chat UI rendering.
 local function snacks()
     local ok, module = pcall(require, "snacks")
     if ok then
@@ -201,6 +203,7 @@ end
 
 ---@param callback? fun(err: table|nil)
 local function interrupt(callback)
+    -- Forward thread interruption for current project and bubble callback errors.
     thread.interrupt({ project_root = M.project_root }, function(err)
         if err then
             vim.notify(err.message or vim.inspect(err), vim.log.levels.WARN, { title = "codex-ide.nvim" })
@@ -224,13 +227,16 @@ local function snacks_keys(maps)
         keys[maps.close] = "close"
     end
 
+    -- Build a key->action map for all configured send keys.
     each_key(maps.send, function(lhs)
+        -- Register a key that pushes current input into the thread.
         keys[lhs] = function()
             M.submit_input()
         end
     end)
 
     if maps.interrupt then
+        -- Register a key that interrupts active generation in the current project.
         keys[maps.interrupt] = function()
             interrupt()
         end
@@ -246,28 +252,35 @@ local function apply_buffer_keymaps(maps)
     end
 
     if maps.close then
+        -- Register a normal-mode key to close the active chat window.
         vim.keymap.set("n", maps.close, function()
             M.close()
         end, { buffer = M.buf, nowait = true })
     end
 
+    -- Map both normal and insert mode bindings for each send key.
     each_key(maps.send, function(lhs)
+        -- Map send key to submit buffered prompt from normal mode.
         vim.keymap.set("n", lhs, function()
             M.submit_input()
         end, { buffer = M.buf, nowait = true })
 
+        -- Map send key to submit prompt while still in insert mode.
         vim.keymap.set("i", lhs, function()
             M.submit_input()
         end, { buffer = M.buf, nowait = true })
     end)
 
     if maps.interrupt then
+        -- Register an interrupt key while chat is focused.
         vim.keymap.set("n", maps.interrupt, function()
             interrupt()
         end, { buffer = M.buf, nowait = true })
     end
 end
 
+---@return {line:integer,min_col:integer,max_col:integer}|nil
+--- Resolve start/end coordinates for the one-line input composer.
 local function input_line_bounds()
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
         return nil
@@ -283,6 +296,7 @@ local function input_line_bounds()
     }
 end
 
+--- Keep the cursor constrained to the prompt input line during typing modes.
 local function clamp_cursor_to_input()
     if M.cursor_locking then
         return
@@ -753,6 +767,8 @@ local function format_item(item, lines, highlights)
 end
 
 ---@return string[]
+---@return string[]
+--- Build chat feed lines and highlight map from current thread state.
 function M.render_lines()
     local lines = {}
     local highlights = {}
@@ -797,6 +813,7 @@ function M.render_lines()
     return lines
 end
 
+--- Rebuild the chat buffer and reposition cursor/input highlights.
 function M.refresh()
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
         return
@@ -822,6 +839,7 @@ function M.refresh()
     end
 end
 
+--- Close visible chat window and clear cached window handle.
 function M.close()
     if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
         M.win = nil
@@ -832,6 +850,7 @@ function M.close()
     M.win = nil
 end
 
+--- Submit the visible prompt line as user input and refresh the UI.
 function M.submit_input()
     local input = vim.trim(current_input())
     if input == "" then
@@ -844,6 +863,7 @@ function M.submit_input()
     M.refresh()
 end
 
+--- Toggle the chat window open/closed.
 function M.toggle()
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         M.close()
@@ -855,11 +875,13 @@ end
 
 ---@param prompt? string
 function M.send(prompt)
+    -- Send an explicit or resolved prompt as a turn request.
     local function do_send(value)
         if not value or value == "" then
             return
         end
 
+        -- Forward prompt string into thread state and report RPC failures.
         thread.start_turn(value, { project_root = M.project_root }, function(err)
             if err then
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
@@ -875,6 +897,7 @@ function M.send(prompt)
     M.submit_input()
 end
 
+--- Open the chat panel for the current project and bootstrap thread if needed.
 function M.open()
     local project_root = project.current_project()
     M.project_root = project_root
@@ -886,6 +909,7 @@ function M.open()
             return
         end
         M.bootstrapping = true
+        -- Start or resume a thread for this project before opening UI.
         thread.ensure_chat_thread(project_root, function(err, result)
             M.bootstrapping = false
             if err then
@@ -960,6 +984,7 @@ function M.open()
 
         vim.api.nvim_create_autocmd({ "CursorMovedI", "ModeChanged" }, {
             buffer = M.buf,
+            -- Keep cursor locked to input area in response to mode/move events.
             callback = clamp_cursor_to_input,
         })
     end
@@ -969,6 +994,7 @@ function M.open()
     M.refresh()
 end
 
+-- Keep render state synchronized when thread cache updates.
 thread.on_change(function()
     M.refresh()
 end)

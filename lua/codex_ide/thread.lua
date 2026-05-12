@@ -40,6 +40,7 @@ M.state = {
 ---@type function[]
 M.listeners = {}
 
+--- Extract a usable project root path from a user-supplied object.
 ---@param project_root any
 ---@return string|nil
 local function coerce_project_root(project_root)
@@ -70,6 +71,7 @@ local function coerce_project_root(project_root)
     return nil
 end
 
+--- Normalize a project root string to an absolute normalized path when possible.
 ---@param project_root any
 ---@return string
 local function normalize_project_root(project_root)
@@ -78,6 +80,7 @@ local function normalize_project_root(project_root)
     return resolved or ""
 end
 
+--- Pull the transport payload out of a wrapped response shape.
 ---@param result table|nil
 ---@return table|nil
 local function result_payload(result)
@@ -100,6 +103,7 @@ local function result_payload(result)
     return result
 end
 
+--- Get the thread object from a response regardless of wrapper layout.
 ---@param result table|nil
 ---@return table|nil
 local function result_thread(result)
@@ -119,6 +123,7 @@ local function result_thread(result)
     return nil
 end
 
+--- Get a thread id from any recent thread response variant.
 ---@param result table|nil
 ---@return string|nil
 local function result_thread_id(result)
@@ -132,6 +137,8 @@ end
 
 local ensure_selected_thread
 
+--- Return a bootstrapable thread and a useful error when selection cannot be derived.
+---@param root string
 ---@param result table|nil
 ---@param fallback_thread_id string|nil
 ---@return table|nil
@@ -152,6 +159,7 @@ local function selected_thread_or_error(root, result, fallback_thread_id)
     }
 end
 
+--- Pick and persist the selected thread for a project context.
 ---@param root string
 ---@param thread_obj table|nil
 ---@param fallback_thread_id string|nil
@@ -179,12 +187,14 @@ ensure_selected_thread = function(root, thread_obj, fallback_thread_id)
     return M.state.threads[thread_id]
 end
 
+--- Public wrapper around project-root normalization for callers.
 ---@param project_root string|nil
 ---@return string
 function M.normalize_project_root(project_root)
     return normalize_project_root(project_root)
 end
 
+--- Ensure per-project thread/turn state exists before it is accessed.
 ---@param project_root string|nil
 ---@return {thread_id:string|nil, turn_id:string|nil}
 function M._ensure_project_state(project_root)
@@ -196,6 +206,7 @@ function M._ensure_project_state(project_root)
     return M.state.project_current[root]
 end
 
+--- Set global current project selection and trigger listeners on change.
 ---@param project_root string|nil
 function M.set_current_project(project_root)
     local root = normalize_project_root(project_root)
@@ -212,6 +223,7 @@ function M.set_current_project(project_root)
     M:_emit()
 end
 
+--- Update current thread/turn for one project and mirror global state if active.
 ---@param project_root string|nil
 ---@param thread_id string|nil
 ---@param turn_id string|nil
@@ -226,6 +238,7 @@ function M._set_project_current(project_root, thread_id, turn_id)
     end
 end
 
+--- Remember which project a thread belongs to so thread/turn lookups can resolve.
 ---@param thread table
 function M._remember_thread_project(thread)
     if not thread or not thread.id then
@@ -240,6 +253,7 @@ function M._remember_thread_project(thread)
     end
 end
 
+--- Resolve the canonical project root associated with a thread id.
 ---@param thread_id string|nil
 ---@return string
 function M._thread_project_root(thread_id)
@@ -264,6 +278,7 @@ function M._thread_project_root(thread_id)
     return normalize_project_root(nil)
 end
 
+--- Bind a configured client and install server notification handlers.
 ---@param client CodexIdeClient
 function M.setup(client)
     if M.client == client then
@@ -274,17 +289,20 @@ function M.setup(client)
     M:_register_notifications()
 end
 
+--- Register a callback for local thread-state updates.
 ---@param listener fun(state: CodexIdeThreadState)
 function M.on_change(listener)
     table.insert(M.listeners, listener)
 end
 
+--- Emit the current thread state to all registered listeners.
 function M:_emit()
     for _, listener in ipairs(M.listeners) do
         listener(M.state)
     end
 end
 
+--- Insert or merge a thread object into local state.
 ---@param thread table
 function M:_upsert_thread(thread)
     if not thread or not thread.id then
@@ -300,6 +318,7 @@ function M:_upsert_thread(thread)
     end
 end
 
+--- Insert or merge a turn into local thread state and attach child items.
 ---@param thread_id string
 ---@param turn table
 function M:_upsert_turn(thread_id, turn)
@@ -315,6 +334,7 @@ function M:_upsert_turn(thread_id, turn)
     end
 end
 
+--- Insert or update an item and keep turn item ordering intact.
 ---@param thread_id string
 ---@param turn_id string
 ---@param item table
@@ -343,6 +363,7 @@ function M:_upsert_item(thread_id, turn_id, item)
     table.insert(turn.items, M.state.items[item.id])
 end
 
+--- Return an existing item from cache or create a base record for streaming updates.
 ---@param item_id string
 ---@param item_type string
 ---@param fields? table
@@ -361,12 +382,14 @@ function M:_ensure_item(item_id, item_type, fields)
     return item
 end
 
+--- Register handlers for all transport notification types we care about.
 function M:_register_notifications()
     local client = M.client
     if not client then
         return
     end
 
+    -- Refresh local state when the backend notifies a new thread start.
     client:on_notification("thread/started", function(params)
         local thread_obj = params.thread
         local thread_id = (thread_obj and thread_obj.id) or params.threadId
@@ -380,6 +403,7 @@ function M:_register_notifications()
         M:_emit()
     end)
 
+    -- Keep local thread status in sync when model-side status changes.
     client:on_notification("thread/status/changed", function(params)
         local thread_obj = M.state.threads[params.threadId]
         if thread_obj then
@@ -388,11 +412,13 @@ function M:_register_notifications()
         M:_emit()
     end)
 
+    -- Update token usage counters for status and context rendering.
     client:on_notification("thread/tokenUsage/updated", function(params)
         M.state.token_usage[params.threadId] = params.tokenUsage
         M:_emit()
     end)
 
+    -- Track the active turn when a new turn starts.
     client:on_notification("turn/started", function(params)
         local root = M:_thread_project_root(params.threadId)
         local turn_id = params.turn and params.turn.id or nil
@@ -401,6 +427,7 @@ function M:_register_notifications()
         M:_emit()
     end)
 
+    -- Clear active turn when a turn completes.
     client:on_notification("turn/completed", function(params)
         M:_upsert_turn(params.threadId, params.turn)
         local root = M:_thread_project_root(params.threadId)
@@ -411,21 +438,25 @@ function M:_register_notifications()
         M:_emit()
     end)
 
+    -- Store diffs keyed by turn for review/diff surfaces.
     client:on_notification("turn/diff/updated", function(params)
         M.state.diff_by_turn[params.turnId] = params.diff
         M:_emit()
     end)
 
+    -- Seed item cache as soon as an item starts.
     client:on_notification("item/started", function(params)
         M:_upsert_item(params.threadId, params.turnId, params.item)
         M:_emit()
     end)
 
+    -- Refresh completed items with their final payload.
     client:on_notification("item/completed", function(params)
         M:_upsert_item(params.threadId, params.turnId, params.item)
         M:_emit()
     end)
 
+    -- Append incremental agent message deltas to the active buffer item.
     client:on_notification("item/agentMessage/delta", function(params)
         local item = M:_ensure_item(params.itemId, "agentMessage", { text = "" })
         item.text = (item.text or "") .. (params.delta or "")
@@ -433,6 +464,7 @@ function M:_register_notifications()
         M:_emit()
     end)
 
+    -- Append incremental plan deltas while plan generation streams.
     client:on_notification("item/plan/delta", function(params)
         local item = M:_ensure_item(params.itemId, "plan", { text = "" })
         item.text = (item.text or "") .. (params.delta or "")
@@ -440,17 +472,20 @@ function M:_register_notifications()
         M:_emit()
     end)
 
+    -- Capture server warnings for surface rendering and troubleshooting.
     client:on_notification("warning", function(params)
         table.insert(M.state.warnings, params.message or vim.inspect(params))
         M:_emit()
     end)
 
+    -- Capture server errors for surface rendering and troubleshooting.
     client:on_notification("error", function(params)
         table.insert(M.state.errors, params)
         M:_emit()
     end)
 end
 
+--- Ensure underlying transport/client is running and ready for RPC.
 ---@param callback fun(err: table|nil)
 function M:_ensure_client(callback)
     if not M.client then
@@ -461,6 +496,7 @@ function M:_ensure_client(callback)
     M.client:ensure_started(callback)
 end
 
+--- Start a new thread, normalize project context, and persist bootstrap response.
 ---@param params? table
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.start_thread(params, callback)
@@ -468,6 +504,7 @@ function M.start_thread(params, callback)
     local root = normalize_project_root(params.project_root)
     M.set_current_project(root)
 
+    -- Ensure transport is started before sending thread/start request.
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -481,6 +518,7 @@ function M.start_thread(params, callback)
         }, params or {})
         request.project_root = nil
 
+        -- Handle create-thread response, update cache/state, then return result.
         M.client:request("thread/start", request, function(request_err, result)
             if not request_err and result then
                 local thread_obj = result_thread(result)
@@ -504,6 +542,7 @@ function M.start_thread(params, callback)
     end)
 end
 
+--- Resume an existing thread by id and keep caller project as authoritative.
 ---@param thread_id string
 ---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)
@@ -516,6 +555,7 @@ function M.resume_thread(thread_id, opts, callback)
     local root = normalize_project_root(opts.project_root)
     M.set_current_project(root)
 
+    -- Ensure transport is ready before sending thread/resume request.
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -524,6 +564,7 @@ function M.resume_thread(thread_id, opts, callback)
             return
         end
 
+        -- Resume thread in backend and reconcile local project/thread mappings.
         M.client:request("thread/resume", { threadId = thread_id }, function(request_err, result)
             if not request_err then
                 local thread_obj = result_thread(result)
@@ -556,6 +597,7 @@ function M.resume_thread(thread_id, opts, callback)
     end)
 end
 
+--- List recent threads for an optional project filter.
 ---@param params? table
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.list_threads(params, callback)
@@ -563,6 +605,7 @@ function M.list_threads(params, callback)
     local root = normalize_project_root(params.project_root)
     M.set_current_project(root)
 
+    -- Ensure transport is ready before querying thread list.
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -577,6 +620,7 @@ function M.list_threads(params, callback)
         }, params)
         request.project_root = nil
 
+        -- Request a filtered thread list and keep the local cache in sync.
         M.client:request("thread/list", request, function(request_err, result)
             if not request_err and result then
                 local filtered = {}
@@ -599,6 +643,9 @@ end
 
 ---@param thread_obj table
 ---@return string
+--- Infer the likely project root backing a thread using known metadata fields.
+---@param thread_obj table
+---@return string
 local function inferred_thread_root(thread_obj)
     local thread_root = thread_obj and (thread_obj.cwd or thread_obj.projectRoot) or nil
     if not thread_root or thread_root == "" then
@@ -608,6 +655,9 @@ local function inferred_thread_root(thread_obj)
     return normalize_project_root(thread_root)
 end
 
+---@param thread_obj table
+---@return string
+--- Produce a descending sort key for threads from activity timestamps.
 ---@param thread_obj table
 ---@return string
 local function thread_sort_key(thread_obj)
@@ -620,6 +670,7 @@ local function thread_sort_key(thread_obj)
     )
 end
 
+--- Ensure a usable thread is selected for chat, resuming or creating as needed.
 ---@param root string
 ---@param callback fun(err: table|nil, result: table|nil)
 function M.ensure_chat_thread(root, callback)
@@ -631,55 +682,89 @@ function M.ensure_chat_thread(root, callback)
         return
     end
 
+    -- Ensure transport is ready before selecting/creating chat thread.
     M:_ensure_client(function(err)
         if err then
             callback(err, nil)
             return
         end
 
-        M.client:request("thread/list", {
-            archived = false,
-            limit = config.get().thread_list_limit,
-        }, function(request_err, result)
-            if request_err then
-                callback(request_err, nil)
-                return
-            end
-
-            local threads = result and result.data or {}
-            for _, thread_obj in ipairs(threads) do
-                M:_upsert_thread(thread_obj)
-            end
-
-            table.sort(threads, function(left, right)
-                return thread_sort_key(left) > thread_sort_key(right)
-            end)
-
-            local project_candidate = nil
-            local global_candidate = nil
-            for _, thread_obj in ipairs(threads) do
-                local thread_root = inferred_thread_root(thread_obj)
-                if root ~= "" and not project_candidate and thread_root == root then
-                    project_candidate = thread_obj
+        -- Load candidates and pick a resume target before falling back to create.
+        -- Fetch candidate threads and rank by most recent activity.
+        M.client:request(
+            "thread/list",
+            {
+                archived = false,
+                limit = config.get().thread_list_limit,
+            },
+            -- Handle thread/list response and continue chat-thread bootstrap flow.
+            function(request_err, result)
+                -- Process candidate list response and continue bootstrap decision.
+                if request_err then
+                    callback(request_err, nil)
+                    return
                 end
-                if not global_candidate and thread_root == "" then
-                    global_candidate = thread_obj
+
+                local threads = result and result.data or {}
+                for _, thread_obj in ipairs(threads) do
+                    M:_upsert_thread(thread_obj)
                 end
-            end
 
-            local candidate = project_candidate
-            if not candidate and root == "" then
-                candidate = global_candidate
-            end
+                -- Prefer most recently active threads when scanning candidates.
+                table.sort(threads, function(left, right)
+                    return thread_sort_key(left) > thread_sort_key(right)
+                end)
 
-            if candidate and candidate.id then
-                M.resume_thread(candidate.id, { project_root = root }, function(resume_err, resume_result)
-                    if resume_err then
-                        callback(resume_err, nil)
+                local project_candidate = nil
+                local global_candidate = nil
+                for _, thread_obj in ipairs(threads) do
+                    local thread_root = inferred_thread_root(thread_obj)
+                    if root ~= "" and not project_candidate and thread_root == root then
+                        project_candidate = thread_obj
+                    end
+                    if not global_candidate and thread_root == "" then
+                        global_candidate = thread_obj
+                    end
+                end
+
+                local candidate = project_candidate
+                if not candidate and root == "" then
+                    candidate = global_candidate
+                end
+
+                if candidate and candidate.id then
+                    -- Use candidate thread and report bootstrap selection errors if required.
+                    -- Resume candidate thread and verify bootstrap selection.
+                    M.resume_thread(candidate.id, { project_root = root }, function(resume_err, resume_result)
+                        if resume_err then
+                            callback(resume_err, nil)
+                            return
+                        end
+
+                        local thread_obj, select_err = selected_thread_or_error(root, resume_result, candidate.id)
+                        if select_err then
+                            callback(select_err, nil)
+                            return
+                        end
+
+                        callback(nil, {
+                            thread = thread_obj,
+                            source = root == "" and "global" or "project",
+                        })
+                    end)
+                    return
+                end
+
+                -- No suitable candidate, so create and use a new thread.
+                -- Create a fallback thread when no candidate can be resumed.
+                -- Start a fresh thread and select it for the chat bootstrap path.
+                M.start_thread({ project_root = root }, function(start_err, start_result)
+                    if start_err then
+                        callback(start_err, nil)
                         return
                     end
 
-                    local thread_obj, select_err = selected_thread_or_error(root, resume_result, candidate.id)
+                    local thread_obj, select_err = selected_thread_or_error(root, start_result, nil)
                     if select_err then
                         callback(select_err, nil)
                         return
@@ -687,33 +772,14 @@ function M.ensure_chat_thread(root, callback)
 
                     callback(nil, {
                         thread = thread_obj,
-                        source = root == "" and "global" or "project",
+                        source = "new",
                     })
                 end)
-                return
-            end
-
-            M.start_thread({ project_root = root }, function(start_err, start_result)
-                if start_err then
-                    callback(start_err, nil)
-                    return
-                end
-
-                local thread_obj, select_err = selected_thread_or_error(root, start_result, nil)
-                if select_err then
-                    callback(select_err, nil)
-                    return
-                end
-
-                callback(nil, {
-                    thread = thread_obj,
-                    source = "new",
-                })
-            end)
         end)
     end)
 end
 
+--- Fetch full thread data and turns to hydrate local state.
 ---@param thread_id string
 ---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)
@@ -726,6 +792,7 @@ function M.read_thread(thread_id, opts, callback)
     local root = normalize_project_root(opts.project_root)
     M.set_current_project(root)
 
+    -- Ensure transport is ready before reading thread history.
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -734,6 +801,7 @@ function M.read_thread(thread_id, opts, callback)
             return
         end
 
+        -- Fetch thread payload, store the current project mapping, and refresh listeners.
         M.client:request("thread/read", { threadId = thread_id, includeTurns = true }, function(request_err, result)
             if not request_err and result and result.thread then
                 M:_upsert_thread(result.thread)
@@ -756,6 +824,7 @@ function M.read_thread(thread_id, opts, callback)
     end)
 end
 
+--- Start a turn in the current thread, creating one first when none exists.
 ---@param input string|table[]
 ---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)
@@ -764,6 +833,7 @@ function M.start_turn(input, opts, callback)
     local root = normalize_project_root(opts.project_root)
     M.set_current_project(root)
 
+    -- Send the start-turn request after resolving a thread id.
     local function send(thread_id)
         local items = type(input) == "string" and { { type = "text", text = input } } or input
         local request = vim.tbl_extend("force", opts, {
@@ -772,6 +842,8 @@ function M.start_turn(input, opts, callback)
         })
         request.project_root = nil
 
+        -- Send the request and sync local state with the returned turn.
+        -- Kick off a turn request for the prepared thread.
         M.client:request("turn/start", request, function(request_err, result)
             if not request_err and result and result.turn then
                 M:_set_project_current(root, thread_id, result.turn.id)
@@ -785,6 +857,7 @@ function M.start_turn(input, opts, callback)
         end)
     end
 
+    -- Ensure transport is ready before creating a missing thread or sending the first turn.
     M:_ensure_client(function(err)
         if err then
             if callback then
@@ -799,6 +872,9 @@ function M.start_turn(input, opts, callback)
             return
         end
 
+        -- Need a thread first; start one then continue with the original input.
+        -- Create missing thread first so we can safely send the first turn.
+        -- Create the thread and retry start-turn once id is available.
         M.start_thread({ project_root = root }, function(start_err, result)
             if start_err then
                 if callback then
@@ -824,6 +900,7 @@ function M.start_turn(input, opts, callback)
     end)
 end
 
+--- Request interruption of the current active turn if one exists.
 ---@param opts? table
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.interrupt(opts, callback)
@@ -845,12 +922,14 @@ function M.interrupt(opts, callback)
         return
     end
 
+    -- Forward a turn/interrupt request for the current thread-turn pair.
     M.client:request("turn/interrupt", {
         threadId = thread_id,
         turnId = turn_id,
     }, callback)
 end
 
+--- Return currently selected thread for the requested or current project.
 ---@param project_root? string
 ---@return table|nil
 function M.current_thread(project_root)
@@ -859,6 +938,7 @@ function M.current_thread(project_root)
     return state.thread_id and M.state.threads[state.thread_id] or nil
 end
 
+--- Return turns for the active thread ordered from oldest to newest.
 ---@param project_root? string
 ---@return table[]
 function M.current_turns(project_root)
@@ -873,6 +953,7 @@ function M.current_turns(project_root)
         table.insert(turns, turn)
     end
 
+    -- Keep visible history sorted oldest-first for predictable chat rendering.
     table.sort(turns, function(left, right)
         return tostring(left.startedAt or left.id) < tostring(right.startedAt or right.id)
     end)

@@ -6,6 +6,7 @@ local M = {}
 ---@type CodexIdeClient|nil
 M.client = nil
 
+--- Initialize configuration, transport client, and all command bindings once.
 ---@param options? CodexIdeConfig
 function M.setup(options)
     config.setup(options)
@@ -14,6 +15,7 @@ function M.setup(options)
     require("codex_ide.commands").setup(M)
 end
 
+--- Access the lazily-created Codex client.
 ---@return CodexIdeClient
 function M.get_client()
     if not M.client then
@@ -23,23 +25,28 @@ function M.get_client()
     return M.client
 end
 
+--- Start Codex transport and initialize if not already running.
 ---@param callback? fun(err: table|nil, result: table|nil)
 function M.start(callback)
     M.get_client():start(callback)
 end
 
+--- Stop Codex transport and clear client state.
 function M.stop()
     M.get_client():stop()
 end
 
+--- Return transport+protocol status for debugging/inspection.
 function M.status()
     return M.get_client():status()
 end
 
+--- Access thread state module.
 function M.thread()
     return require("codex_ide.thread")
 end
 
+--- Access chat UI module.
 function M.chat()
     return require("codex_ide.ui.chat")
 end

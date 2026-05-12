@@ -25,6 +25,7 @@ Transport.__index = Transport
 Transport.ASYNC = {}
 
 ---@return CodexIdeTransport
+--- Create a fresh transport object with all protocol state initialized.
 function Transport.new()
     return setmetatable({
         job_id = nil,
@@ -44,17 +45,20 @@ end
 
 ---@param message string
 ---@param level? integer
+--- Queue a user notification if notifications are enabled.
 function Transport:_notify(message, level)
     if not config.get().notify then
         return
     end
 
+    -- Dispatch to main thread because transport callbacks may originate from job events.
     vim.schedule(function()
         vim.notify(message, level or vim.log.levels.INFO, { title = "codex-ide.nvim" })
     end)
 end
 
 ---@param callback fun()
+--- Start the app-server job and route stdout/stderr/exit events into handlers.
 function Transport:start(callback)
     if self.job_id then
         if callback then
@@ -70,12 +74,15 @@ function Transport:start(callback)
         stdin = "pipe",
         stdout_buffered = false,
         stderr_buffered = false,
+        -- Append and parse incremental stdout chunks into JSON-RPC lines.
         on_stdout = function(_, data)
             self:_on_stream_data("stdout", data)
         end,
+        -- Surface stderr chunks as warning notifications.
         on_stderr = function(_, data)
             self:_on_stream_data("stderr", data)
         end,
+        -- Convert process exit into pending-request failures and optional warning.
         on_exit = function(_, code)
             self:_on_exit(code)
         end,
@@ -92,6 +99,7 @@ function Transport:start(callback)
     end
 end
 
+--- Stop the child app-server and reset the running state.
 function Transport:stop()
     if not self.job_id then
         return
@@ -115,6 +123,7 @@ function Transport:on_request(method, handler)
 end
 
 ---@param method string
+--- Send a one-way request to the server; no reply is expected.
 ---@param params? table
 function Transport:notify(method, params)
     self:_send({
@@ -134,9 +143,11 @@ function Transport:request(method, params, callback)
 
     if callback then
         self.pending[id] = {
+            -- Resolve pending request callbacks when a matching result arrives.
             resolve = function(result)
                 callback(nil, result)
             end,
+            -- Reject pending request callbacks when server returns an error.
             reject = function(err)
                 callback(err, nil)
             end,
@@ -189,6 +200,7 @@ end
 
 ---@param stream "stdout"|"stderr"
 ---@param data string[]
+--- Parse streamed output fragments while preserving split-line continuity.
 function Transport:_on_stream_data(stream, data)
     if not data or vim.tbl_isempty(data) then
         return
@@ -241,6 +253,7 @@ function Transport:_handle_line(line)
 end
 
 ---@param message CodexIdeJsonRpcResponse
+--- Dispatch a single server response to its pending callback.
 function Transport:_handle_response(message)
     local pending = self.pending[message.id]
     if not pending then
@@ -248,6 +261,7 @@ function Transport:_handle_response(message)
     end
 
     self.pending[message.id] = nil
+    -- Run callbacks on the UI loop so handler code can safely touch editor state.
     vim.schedule(function()
         if message.error then
             pending.reject(message.error)
@@ -259,6 +273,7 @@ function Transport:_handle_response(message)
 end
 
 ---@param message CodexIdeJsonRpcRequest
+--- Dispatch a server request to a registered handler and return its result.
 function Transport:_handle_server_request(message)
     local handler = self.request_handlers[message.method]
     if not handler then
@@ -266,7 +281,9 @@ function Transport:_handle_server_request(message)
         return
     end
 
+    -- Run response resolution on UI thread where callback consumers expect safety.
     vim.schedule(function()
+        -- Keep request handling non-blocking on the main thread and support async handlers.
         local ok, result = pcall(handler, message.params or {}, message, self)
         if ok and result == Transport.ASYNC then
             return
@@ -282,9 +299,11 @@ function Transport:_handle_server_request(message)
 end
 
 ---@param message table
+--- Execute all registered notification handlers for a message method.
 function Transport:_handle_notification(message)
     local handlers = self.notification_handlers[message.method] or {}
     for _, handler in ipairs(handlers) do
+        -- Defer each notification handler to keep parsing loop lightweight.
         vim.schedule(function()
             handler(message.params or {}, message)
         end)
@@ -292,11 +311,13 @@ function Transport:_handle_notification(message)
 end
 
 ---@param code integer
+--- Clear all pending requests and report exit state when the child process ends.
 function Transport:_on_exit(code)
     local pending = self.pending
     self.job_id = nil
     self.pending = {}
 
+    -- Run pending request rejections and optional exit notice after process shutdown.
     vim.schedule(function()
         for _, request in pairs(pending) do
             request.reject({ code = -32000, message = "codex app-server exited" })
