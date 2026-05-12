@@ -466,6 +466,26 @@ local function push_line(lines, highlights, text, highlight)
     end
 end
 
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+---@return string[]
+---@return table<integer, string|nil>
+local function sanitize_buffer_lines(lines, highlights)
+    local sanitized_lines = {}
+    local sanitized_highlights = {}
+
+    for index, line in ipairs(lines) do
+        local highlight = highlights[index]
+        for _, segment in ipairs(vim.split(tostring(line or ""), "\n", { plain = true })) do
+            local sanitized = segment:gsub("\r$", "")
+            table.insert(sanitized_lines, sanitized)
+            sanitized_highlights[#sanitized_lines] = highlight
+        end
+    end
+
+    return sanitized_lines, sanitized_highlights
+end
+
 ---@param value any
 ---@return string
 local function display_value(value)
@@ -830,6 +850,7 @@ function M.refresh()
     local input = current_input()
     local lines = M.render_lines()
     lines[math.max(#lines - 1, 1)] = (" "):rep(input_left_padding) .. input
+    lines, M.line_highlights = sanitize_buffer_lines(lines, M.line_highlights)
 
     vim.bo[M.buf].modifiable = true
     vim.api.nvim_buf_set_lines(M.buf, 0, -1, false, lines)
