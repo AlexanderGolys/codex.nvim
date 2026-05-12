@@ -5,6 +5,7 @@ local project = require("codex_ide.project")
 
 local input_left_padding = 4
 local input_box_height = 3
+local feed_horizontal_padding = 1
 local block_left_padding = 4
 local block_inner_padding = 6
 local feed_namespace = vim.api.nvim_create_namespace("codex_ide_chat_feed")
@@ -398,6 +399,37 @@ local function append_bottom_input(lines, highlights)
     table.insert(lines, "")
 end
 
+---@param line string
+---@param highlight string|nil
+---@param width integer|nil
+---@return string
+local function padded_feed_line(line, highlight, width)
+    local padded = (" "):rep(feed_horizontal_padding) .. line
+    if not highlight then
+        return padded
+    end
+
+    if not width then
+        return padded .. (" "):rep(feed_horizontal_padding)
+    end
+
+    local target = math.max(width - feed_horizontal_padding, #padded)
+    return padded .. (" "):rep(target - #padded)
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+local function apply_feed_padding(lines, highlights)
+    local width = M.win
+        and M.win.win
+        and vim.api.nvim_win_is_valid(M.win.win)
+        and vim.api.nvim_win_get_width(M.win.win)
+        or nil
+    for index, line in ipairs(lines) do
+        lines[index] = padded_feed_line(line, highlights[index], width)
+    end
+end
+
 ---@param lines string[]
 ---@param highlights table<integer, string|nil>
 ---@param text string
@@ -659,8 +691,10 @@ local function apply_feed_highlights(lines, highlights)
     vim.api.nvim_buf_clear_namespace(M.buf, feed_namespace, 0, -1)
     for line, highlight in pairs(highlights) do
         if highlight and line <= #lines then
-            vim.api.nvim_buf_set_extmark(M.buf, feed_namespace, line - 1, 0, {
-                line_hl_group = highlight,
+            vim.api.nvim_buf_set_extmark(M.buf, feed_namespace, line - 1, feed_horizontal_padding, {
+                end_col = math.max(feed_horizontal_padding, #lines[line]),
+                hl_group = highlight,
+                hl_eol = false,
             })
         end
     end
@@ -779,6 +813,7 @@ function M.render_lines()
         }
     end
 
+    apply_feed_padding(lines, highlights)
     append_bottom_input(lines, highlights)
     M.line_highlights = highlights
 
