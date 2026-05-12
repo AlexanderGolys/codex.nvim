@@ -199,6 +199,41 @@ local function snacks_keys(maps)
     return keys
 end
 
+---@param window CodexIdeChatWindowConfig
+---@param position string
+---@param maps CodexIdeChatKeymapsConfig|false
+---@return table
+--- Build Snacks window options while keeping anchored chat panels out of split statuslines.
+local function snacks_window_options(window, position, maps)
+    local opts = {
+        buf = M.buf,
+        title = window.title,
+        title_pos = "center",
+        position = position,
+        width = window.width,
+        height = window.height,
+        border = window.border,
+        enter = window.enter,
+        keys = snacks_keys(maps),
+    }
+
+    if position == "float" then
+        return opts
+    end
+
+    local width = resolve_size(window.width, vim.o.columns, 0.3)
+    local height = resolve_size(window.height, vim.o.lines - 4, 0.8)
+    local geometry = fallback_geometry(window, width, height)
+
+    opts.position = "float"
+    opts.backdrop = false
+    opts.row = geometry.row
+    opts.col = geometry.col
+    opts.width = geometry.width
+    opts.height = geometry.height
+    return opts
+end
+
 ---@param maps CodexIdeChatKeymapsConfig|false
 local function apply_buffer_keymaps(maps)
     if maps == false then
@@ -355,14 +390,14 @@ local function window_height()
     return vim.api.nvim_win_get_height(M.win.win)
 end
 
----@return "statusline"|"chat_footer"|false
+---@return "chat_footer"|false
 local function status_mode()
     local status = config.get().chat_window.status
     if status == false then
         return false
     end
 
-    return (status and status.mode) or "statusline"
+    return (status and status.mode) or "chat_footer"
 end
 
 ---@param token_usage table|nil
@@ -1008,17 +1043,7 @@ function M.open()
 
     local Snacks = snacks()
     if Snacks then
-        M.win = Snacks.win({
-            buf = M.buf,
-            title = window.title,
-            title_pos = "center",
-            position = position,
-            width = window.width,
-            height = window.height,
-            border = window.border,
-            enter = window.enter,
-            keys = snacks_keys(maps),
-        })
+        M.win = Snacks.win(snacks_window_options(window, position, maps))
     else
         local width = resolve_size(window.width, vim.o.columns, 0.3)
         local height = resolve_size(window.height, vim.o.lines - 4, 0.8)

@@ -103,7 +103,7 @@ require("codex_ide").setup({
         enter = true,
         input_placeholder = "Message Codex",
         status = {
-            mode = "statusline", -- "statusline" | "chat_footer" | false
+            mode = "chat_footer", -- "chat_footer" | false
         },
         style = {
             background = "NONE",
@@ -133,7 +133,7 @@ require("codex_ide").setup({
 })
 ```
 
-`chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts.
+`chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts. Anchored positions use a floating Snacks window instead of a split, so the chat surface does not reserve a local Neovim statusline row.
 By default, `chat_window.style` gives the chat surface no custom background color while leaving border and title highlights on the active theme defaults. Set `chat_window.style = false`, override `style.background`, or provide a custom `style.winhighlight` map to change that behavior.
 All highlight group names and highlight-definition behavior used by the plugin live in `codex_ide.highlights`. UI modules consume those constants instead of hardcoding group names locally.
 
@@ -146,10 +146,10 @@ Thread root metadata from the backend is normalized defensively, including `file
 Thread bootstrap uses the app-server `cwd` filter for project thread lookup and tolerates backend payload variants for both start and resume paths, including embedded `thread` objects, id-only `threadId` responses, `thread_id` responses, `result`/`data`/`payload` wrappers, and direct thread objects. The bootstrapped thread is re-selected for the active project root before chat continues; if no thread id can be derived, the thread layer reports the backend response shape instead of letting chat continue with no selected thread. Sending the first chat message resolves the active thread id defensively before calling `turn/start`.
 Internal thread-state helpers are documented and called as module-level dot functions, which keeps LuaLS annotations aligned with the actual helper signatures and avoids treating the module table as a hidden method argument. The thread layer uses concrete LuaLS classes for thread records, turn records, item records, partial item seeds, and backend response wrappers so editor diagnostics can distinguish cached state from transport payloads.
 
-The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a padded input box anchored to the bottom of the chat window so new messages appear above the composer. User messages render as unlabeled turn-separating blocks, normal Codex text stays unboxed and unlabeled, and non-text activity such as reasoning, commands, file changes, tool calls, web search, images, review mode, and context compaction renders as boxed feed items. The feed has a one-cell horizontal inset on both sides of highlighted chat boxes, while the input box keeps its own composer padding. Multiline backend strings are normalized into separate Neovim buffer lines before rendering, so inspected tool payloads and command-style output cannot crash refresh. The input box uses `chat_window.input_placeholder` when empty and `chat_window.style.input_background` for its background. The chat window keeps its local Neovim statusline blank and highlights it like the input box. While typing in insert mode, cursor movement is constrained to the input line so text entry stays inside the input block. Press the configured `keymaps.chat.send` mapping to submit the input line.
+The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a padded input box anchored to the bottom of the chat window so new messages appear above the composer. User messages render as unlabeled turn-separating blocks, normal Codex text stays unboxed and unlabeled, and non-text activity such as reasoning, commands, file changes, tool calls, web search, images, review mode, and context compaction renders as boxed feed items. The feed has a one-cell horizontal inset on both sides of highlighted chat boxes, while the input box keeps its own composer padding. Multiline backend strings are normalized into separate Neovim buffer lines before rendering, so inspected tool payloads and command-style output cannot crash refresh. The input box uses `chat_window.input_placeholder` when empty and `chat_window.style.input_background` for its background. The chat window does not reserve a local Neovim statusline row. While typing in insert mode, cursor movement is constrained to the input line so text entry stays inside the input block. Press the configured `keymaps.chat.send` mapping to submit the input line.
 When scrolling, the chat viewport snaps back to the bottom once the entire input box is visible and also clamps wheel/key jumps that move past that boundary, so short histories and near-bottom scroll positions cannot drift above or hide the anchored composer.
 
-`chat_window.status.mode` controls status placement. Use `"chat_footer"` to render status as the last metadata line in the chat feed, or `false` to disable it. The chat window's local Neovim statusline stays blank and uses the input-box color. Current status shows model, cwd, and context token size when rendered in the chat footer.
+`chat_window.status.mode` controls status placement. Use `"chat_footer"` to render status as the last metadata line in the chat feed, or `false` to disable it. The chat window does not render a local Neovim statusline. Current status shows model, cwd, and context token size when rendered in the chat footer.
 
 ## Detailed Implementation Plan
 

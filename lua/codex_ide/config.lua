@@ -29,7 +29,7 @@ local highlights = require("codex_ide.highlights")
 ---@field style CodexIdeChatWindowStyleConfig|false
 
 ---@class CodexIdeChatStatusConfig
----@field mode "statusline"|"chat_footer"|false
+---@field mode "chat_footer"|false
 
 ---@class CodexIdeChatWindowStyleConfig
 ---@field background string|false
@@ -78,7 +78,7 @@ M.defaults = {
         enter = true,
         input_placeholder = "Message Codex",
         status = {
-            mode = "statusline",
+            mode = "chat_footer",
         },
         style = {
             background = "NONE",
