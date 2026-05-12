@@ -85,8 +85,16 @@ local function result_payload(result)
         return nil
     end
 
+    if type(result.result) == "table" then
+        return result.result
+    end
+
     if type(result.data) == "table" then
         return result.data
+    end
+
+    if type(result.payload) == "table" then
+        return result.payload
     end
 
     return result
@@ -116,14 +124,39 @@ end
 local function result_thread_id(result)
     local payload = result_payload(result)
     local thread_obj = result_thread(result)
-    return (thread_obj and thread_obj.id) or (payload and payload.threadId) or nil
+    return (thread_obj and thread_obj.id)
+        or (payload and payload.threadId)
+        or (payload and payload.thread_id)
+        or nil
+end
+
+local ensure_selected_thread
+
+---@param result table|nil
+---@param fallback_thread_id string|nil
+---@return table|nil
+---@return table|nil
+local function selected_thread_or_error(root, result, fallback_thread_id)
+    local thread_obj = ensure_selected_thread(
+        root,
+        result_thread(result) or M.current_thread(root),
+        result_thread_id(result) or fallback_thread_id
+    )
+
+    if thread_obj then
+        return thread_obj, nil
+    end
+
+    return nil, {
+        message = ("thread bootstrap did not select a thread from response: %s"):format(vim.inspect(result)),
+    }
 end
 
 ---@param root string
 ---@param thread_obj table|nil
 ---@param fallback_thread_id string|nil
 ---@return table|nil
-local function ensure_selected_thread(root, thread_obj, fallback_thread_id)
+ensure_selected_thread = function(root, thread_obj, fallback_thread_id)
     local thread_id = (thread_obj and thread_obj.id) or fallback_thread_id
     if not thread_id then
         return nil
@@ -646,11 +679,11 @@ function M.ensure_chat_thread(root, callback)
                         return
                     end
 
-                    local thread_obj = ensure_selected_thread(
-                        root,
-                        result_thread(resume_result) or M.current_thread(root),
-                        result_thread_id(resume_result) or candidate.id
-                    )
+                    local thread_obj, select_err = selected_thread_or_error(root, resume_result, candidate.id)
+                    if select_err then
+                        callback(select_err, nil)
+                        return
+                    end
 
                     callback(nil, {
                         thread = thread_obj,
@@ -666,11 +699,11 @@ function M.ensure_chat_thread(root, callback)
                     return
                 end
 
-                local thread_obj = ensure_selected_thread(
-                    root,
-                    result_thread(start_result) or M.current_thread(root),
-                    result_thread_id(start_result)
-                )
+                local thread_obj, select_err = selected_thread_or_error(root, start_result, nil)
+                if select_err then
+                    callback(select_err, nil)
+                    return
+                end
 
                 callback(nil, {
                     thread = thread_obj,

@@ -886,14 +886,14 @@ function M.open()
             return
         end
         M.bootstrapping = true
-        thread.ensure_chat_thread(project_root, function(err)
+        thread.ensure_chat_thread(project_root, function(err, result)
             M.bootstrapping = false
             if err then
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
                 return
             end
 
-            if not thread.current_thread(project_root) then
+            if not (result and result.thread) and not thread.current_thread(project_root) then
                 vim.notify("Codex thread was not selected after bootstrap", vim.log.levels.ERROR, {
                     title = "codex-ide.nvim",
                 })
