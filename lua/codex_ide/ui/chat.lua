@@ -36,6 +36,8 @@ local M = {
     project_root = nil,
     line_highlights = {},
     cursor_locking = false,
+    scroll_locking = false,
+    scroll_autocmd = nil,
     bootstrapping = false,
     bootstrap_error = nil,
 }
@@ -246,6 +248,45 @@ local function input_line_bounds()
         min_col = input_left_padding,
         max_col = math.max(input_left_padding + #text, input_left_padding),
     }
+end
+
+---@param win integer
+---@return integer
+---@return integer
+local function visible_line_range(win)
+    return unpack(vim.api.nvim_win_call(win, function()
+        return { vim.fn.line("w0"), vim.fn.line("w$") }
+    end))
+end
+
+---@return integer
+---@return integer
+local function input_box_bounds()
+    local line_count = vim.api.nvim_buf_line_count(M.buf)
+    return math.max(line_count - input_box_height + 1, 1), line_count
+end
+
+--- Keep the viewport bottom-anchored once the full input box is visible.
+local function clamp_scroll_to_input()
+    if M.scroll_locking then
+        return
+    end
+
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        return
+    end
+
+    M.scroll_locking = true
+    local win = M.win.win
+    local top, bottom = visible_line_range(win)
+    local input_top, input_bottom = input_box_bounds()
+    if input_top >= top and input_bottom <= bottom then
+        local target_top = math.max(input_bottom - vim.api.nvim_win_get_height(win) + 1, 1)
+        vim.api.nvim_win_call(win, function()
+            vim.fn.winrestview({ topline = target_top })
+        end)
+    end
+    M.scroll_locking = false
 end
 
 --- Keep the cursor constrained to the prompt input line during typing modes.
@@ -848,11 +889,17 @@ function M.refresh()
         vim.wo[M.win.win].virtualedit = "onemore"
         vim.wo[M.win.win].statusline = " "
         vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines - 1, 1), input_left_padding + #input })
+        clamp_scroll_to_input()
     end
 end
 
 --- Close visible chat window and clear cached window handle.
 function M.close()
+    if M.scroll_autocmd then
+        pcall(vim.api.nvim_del_autocmd, M.scroll_autocmd)
+        M.scroll_autocmd = nil
+    end
+
     if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
         M.win = nil
         return
@@ -991,6 +1038,14 @@ function M.open()
             buffer = M.buf,
             -- Keep cursor locked to input area in response to mode/move events.
             callback = clamp_cursor_to_input,
+        })
+
+        if M.scroll_autocmd then
+            pcall(vim.api.nvim_del_autocmd, M.scroll_autocmd)
+        end
+        M.scroll_autocmd = vim.api.nvim_create_autocmd("WinScrolled", {
+            -- Snap the chat viewport back when scrolling exposes the full input box.
+            callback = clamp_scroll_to_input,
         })
     end
 
