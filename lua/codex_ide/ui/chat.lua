@@ -35,6 +35,7 @@ local M = {
     line_highlights = {},
     cursor_locking = false,
     bootstrapping = false,
+    bootstrap_error = nil,
 }
 
 ---@return table|nil
@@ -458,8 +459,11 @@ end
 ---@param text string
 ---@param highlight? string
 local function push_line(lines, highlights, text, highlight)
-    table.insert(lines, text)
-    highlights[#lines] = highlight
+    for _, line in ipairs(vim.split(tostring(text or ""), "\n", { plain = true })) do
+        local sanitized = line:gsub("\r$", "")
+        table.insert(lines, sanitized)
+        highlights[#lines] = highlight
+    end
 end
 
 ---@param value any
@@ -800,10 +804,14 @@ function M.render_lines()
             table.insert(lines, "No messages yet.")
         end
     else
+        local status = "Preparing thread..."
+        if M.bootstrap_error then
+            status = ("Thread bootstrap failed: %s"):format(M.bootstrap_error)
+        end
         lines = {
             "Codex IDE",
             "",
-            "No selected thread.",
+            status,
         }
     end
 
@@ -857,6 +865,12 @@ function M.submit_input()
         return
     end
 
+    if not thread.current_thread(M.project_root) then
+        vim.notify("Codex thread is not ready yet", vim.log.levels.WARN, { title = "codex-ide.nvim" })
+        M.refresh()
+        return
+    end
+
     local last_line = vim.api.nvim_buf_line_count(M.buf)
     vim.api.nvim_buf_set_lines(M.buf, last_line - 2, last_line - 1, false, { (" "):rep(input_left_padding) })
     M.send(input)
@@ -878,6 +892,11 @@ function M.send(prompt)
     -- Send an explicit or resolved prompt as a turn request.
     local function do_send(value)
         if not value or value == "" then
+            return
+        end
+
+        if not thread.current_thread(M.project_root) then
+            vim.notify("Codex thread is not ready yet", vim.log.levels.WARN, { title = "codex-ide.nvim" })
             return
         end
 
@@ -905,33 +924,15 @@ function M.open()
 
     local current = thread.current_thread(project_root)
     if not current then
-        if M.bootstrapping then
-            return
-        end
-        M.bootstrapping = true
-        -- Start or resume a thread for this project before opening UI.
-        thread.ensure_chat_thread(project_root, function(err, result)
-            M.bootstrapping = false
-            if err then
-                vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
-                return
-            end
-
-            if not (result and result.thread) and not thread.current_thread(project_root) then
-                vim.notify("Codex thread was not selected after bootstrap", vim.log.levels.ERROR, {
-                    title = "codex-ide.nvim",
-                })
-                return
-            end
-
-            M.open()
-        end)
-        return
+        M.bootstrap_error = nil
     end
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.api.nvim_set_current_win(M.win.win)
         M.refresh()
+        if not current and not M.bootstrapping then
+            M._bootstrap_thread(project_root)
+        end
         return
     end
 
@@ -992,6 +993,41 @@ function M.open()
     apply_buffer_keymaps(maps)
 
     M.refresh()
+
+    if not current and not M.bootstrapping then
+        M._bootstrap_thread(project_root)
+    end
+end
+
+--- Start or resume a project thread after the visible chat shell is open.
+---@param project_root string
+function M._bootstrap_thread(project_root)
+    M.bootstrapping = true
+    M.bootstrap_error = nil
+    M.refresh()
+
+    -- Resolve/create a thread asynchronously, then refresh the already-open shell.
+    thread.ensure_chat_thread(project_root, function(err, result)
+        M.bootstrapping = false
+        if err then
+            M.bootstrap_error = err.message or vim.inspect(err)
+            vim.notify(M.bootstrap_error, vim.log.levels.ERROR, { title = "codex-ide.nvim" })
+            M.refresh()
+            return
+        end
+
+        if not (result and result.thread) and not thread.current_thread(project_root) then
+            M.bootstrap_error = "Codex thread was not selected after bootstrap"
+            vim.notify(M.bootstrap_error, vim.log.levels.ERROR, {
+                title = "codex-ide.nvim",
+            })
+            M.refresh()
+            return
+        end
+
+        M.bootstrap_error = nil
+        M.refresh()
+    end)
 end
 
 -- Keep render state synchronized when thread cache updates.

@@ -72,6 +72,7 @@ local uv = vim.uv or vim.loop
 ---@class CodexIdeThreadListParams
 ---@field project_root string|CodexIdeProjectRootLike|nil
 ---@field archived boolean|nil
+---@field cwd string|string[]|nil
 ---@field limit integer|nil
 
 ---@class CodexIdeTurnStartOpts
@@ -254,6 +255,22 @@ local function result_thread_id(result)
 end
 
 local ensure_selected_thread
+
+--- Convert an RPC error into a stable message for bootstrap diagnostics.
+---@param method string
+---@param err CodexIdeError|string|nil
+---@return string
+local function describe_rpc_error(method, err)
+    if type(err) == "string" then
+        return ("%s failed: %s"):format(method, err)
+    end
+
+    if type(err) == "table" then
+        return ("%s failed: %s"):format(method, err.message or vim.inspect(err))
+    end
+
+    return ("%s failed"):format(method)
+end
 
 --- Return a bootstrapable thread and a useful error when selection cannot be derived.
 ---@param root string
@@ -815,19 +832,52 @@ function M.ensure_chat_thread(root, callback)
             return
         end
 
+        --- Start a new thread and include list failure details if creation also fails.
+        ---@param list_err CodexIdeError|nil
+        local function create_thread(list_err)
+            -- Create a fallback thread when no candidate can be resumed.
+            -- Start a fresh thread and select it for the chat bootstrap path.
+            M.start_thread({ project_root = root }, function(start_err, start_result)
+                if start_err then
+                    local message = describe_rpc_error("thread/start", start_err)
+                    if list_err then
+                        message = ("%s; %s"):format(describe_rpc_error("thread/list", list_err), message)
+                    end
+                    callback({ message = message }, nil)
+                    return
+                end
+
+                local thread_obj, select_err = selected_thread_or_error(root, start_result, nil)
+                if select_err then
+                    callback(select_err, nil)
+                    return
+                end
+
+                callback(nil, {
+                    thread = thread_obj,
+                    source = "new",
+                })
+            end)
+        end
+
+        local request = {
+            archived = false,
+            limit = config.get().thread_list_limit,
+        }
+        if root ~= "" then
+            request.cwd = root
+        end
+
         -- Load candidates and pick a resume target before falling back to create.
         -- Fetch candidate threads and rank by most recent activity.
         M.client:request(
             "thread/list",
-            {
-                archived = false,
-                limit = config.get().thread_list_limit,
-            },
+            request,
             -- Handle thread/list response and continue chat-thread bootstrap flow.
             function(request_err, result)
                 -- Process candidate list response and continue bootstrap decision.
                 if request_err then
-                    callback(request_err, nil)
+                    create_thread(request_err)
                     return
                 end
 
@@ -882,25 +932,7 @@ function M.ensure_chat_thread(root, callback)
                 end
 
                 -- No suitable candidate, so create and use a new thread.
-                -- Create a fallback thread when no candidate can be resumed.
-                -- Start a fresh thread and select it for the chat bootstrap path.
-                M.start_thread({ project_root = root }, function(start_err, start_result)
-                    if start_err then
-                        callback(start_err, nil)
-                        return
-                    end
-
-                    local thread_obj, select_err = selected_thread_or_error(root, start_result, nil)
-                    if select_err then
-                        callback(select_err, nil)
-                        return
-                    end
-
-                    callback(nil, {
-                        thread = thread_obj,
-                        source = "new",
-                    })
-                end)
+                create_thread(nil)
         end)
     end)
 end

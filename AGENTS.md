@@ -69,7 +69,7 @@ Do not let dependencies define the product model for:
 - Keep `snacks` usage concentrated in UI-facing modules where practical.
 - Design so the chat surface can evolve later without forcing a rewrite of the rest of the client.
 - Keep user-facing defaults, including chat keymaps and chat window geometry/style, in `codex_ide.config` so UI modules consume configured behavior instead of hardcoding shortcuts, layout, or highlights.
-- Keep the current chat surface simple but usable: ensure a selected thread before opening the chat window, tolerate backend thread bootstrap payload variants (`thread`, `threadId`, `thread_id`, `result`/`data`/`payload` wrappers, and direct thread objects), report the backend response shape if bootstrap cannot derive a thread id, render history from oldest to newest, separate turns with user-message blocks, leave normal Codex text unboxed, box non-text activity items, show basic status metadata (model/cwd/context size) via configurable chat status placement, bottom-align short histories above the padded input box, anchor the input box to the bottom of the chat window, and rely on Neovim window wrapping for readable long messages.
+- Keep the current chat surface simple but usable: ensure a selected thread before opening the chat window, tolerate backend thread bootstrap payload variants (`thread`, `threadId`, `thread_id`, `result`/`data`/`payload` wrappers, and direct thread objects), report the backend response shape if bootstrap cannot derive a thread id, render history from oldest to newest, separate turns with user-message blocks, leave normal Codex text unboxed, box non-text activity items, split multiline backend strings into real buffer lines before refresh, show basic status metadata (model/cwd/context size) via configurable chat status placement, bottom-align short histories above the padded input box, anchor the input box to the bottom of the chat window, and rely on Neovim window wrapping for readable long messages.
 
 ## Style Guidelines
 
@@ -83,6 +83,14 @@ Do not let dependencies define the product model for:
 - Use `snake_case` for functions and fields.
 - Keep public entrypoints thin and move behavior into domain modules.
 - Do not introduce wrapper-shaped public APIs unless they represent meaningful domain behavior.
+- To every written function add documentation for typechecking and the comment describing what it does and what is it's purpose, unless it's obvious from the function name so that you could copy the name to achieve similar effect. 
+- Keep the codebase as object-oriented as possible
+- Don't put or mix helper functions with public API
+- Try to write as simple and short code as possible
+- Don't try to make the functions work with every possible combination of illegal input. 
+    If some input is illegal, it's better to just throw the error immediately and inspect what went wrong that this stage has been reached, 
+    don't make these types of bugs invisible by adding some early return. 
+
 
 ## Suggested Module Shape
 
