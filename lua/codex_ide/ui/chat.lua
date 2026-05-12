@@ -664,7 +664,7 @@ end
 
 ---@param lines string[]
 ---@param highlights table<integer, string|nil>
----@param title string
+---@param title string|nil
 ---@param content string[]
 ---@param highlight string
 ---@param title_highlight? string
@@ -674,7 +674,9 @@ local function push_box(lines, highlights, title, content, highlight, title_high
     local inner = (" "):rep(block_inner_padding)
 
     push_line(lines, highlights, left, highlight)
-    push_line(lines, highlights, ("%s%s"):format(left, title), title_highlight or highlight)
+    if title and title ~= "" then
+        push_line(lines, highlights, ("%s%s"):format(left, title), title_highlight or highlight)
+    end
     for _, line in ipairs(compact_lines(content)) do
         push_line(lines, highlights, ("%s%s"):format(inner, line), content_highlight or highlight)
     end
@@ -740,7 +742,7 @@ local function format_item(item, lines, highlights)
         push_box(
             lines,
             highlights,
-            "You",
+            nil,
             user_message_lines(item),
             hl.groups.chat_user_message,
             hl.groups.chat_user_message_title
@@ -749,7 +751,7 @@ local function format_item(item, lines, highlights)
     end
 
     if item.type == "agentMessage" then
-        local agent_lines = vim.split("Codex: " .. (item.text or ""), "\n", { plain = true })
+        local agent_lines = vim.split(item.text or "", "\n", { plain = true })
         for _, line in ipairs(agent_lines) do
             push_line(lines, highlights, line)
         end
