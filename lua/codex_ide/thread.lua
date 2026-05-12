@@ -171,19 +171,19 @@ ensure_selected_thread = function(root, thread_obj, fallback_thread_id)
     end
 
     if thread_obj then
-        M:_upsert_thread(thread_obj)
+        M._upsert_thread(thread_obj)
     else
-        M:_upsert_thread({ id = thread_id })
+        M._upsert_thread({ id = thread_id })
     end
 
-    M:_set_project_current(root, thread_id, nil)
+    M._set_project_current(root, thread_id, nil)
 
-    local mapped_root = M:_thread_project_root(thread_id)
+    local mapped_root = M._thread_project_root(thread_id)
     if mapped_root ~= "" and mapped_root ~= root then
-        M:_set_project_current(mapped_root, thread_id, nil)
+        M._set_project_current(mapped_root, thread_id, nil)
     end
 
-    M:_emit()
+    M._emit()
     return M.state.threads[thread_id]
 end
 
@@ -220,7 +220,7 @@ function M.set_current_project(project_root)
     if unchanged then
         return
     end
-    M:_emit()
+    M._emit()
 end
 
 --- Update current thread/turn for one project and mirror global state if active.
@@ -286,7 +286,7 @@ function M.setup(client)
     end
 
     M.client = client
-    M:_register_notifications()
+    M._register_notifications()
 end
 
 --- Register a callback for local thread-state updates.
@@ -296,7 +296,7 @@ function M.on_change(listener)
 end
 
 --- Emit the current thread state to all registered listeners.
-function M:_emit()
+function M._emit()
     for _, listener in ipairs(M.listeners) do
         listener(M.state)
     end
@@ -304,7 +304,7 @@ end
 
 --- Insert or merge a thread object into local state.
 ---@param thread table
-function M:_upsert_thread(thread)
+function M._upsert_thread(thread)
     if not thread or not thread.id then
         return
     end
@@ -314,14 +314,14 @@ function M:_upsert_thread(thread)
     M.state.turns[thread.id] = M.state.turns[thread.id] or {}
 
     for _, turn in ipairs(thread.turns or {}) do
-        M:_upsert_turn(thread.id, turn)
+        M._upsert_turn(thread.id, turn)
     end
 end
 
 --- Insert or merge a turn into local thread state and attach child items.
 ---@param thread_id string
 ---@param turn table
-function M:_upsert_turn(thread_id, turn)
+function M._upsert_turn(thread_id, turn)
     if not thread_id or not turn or not turn.id then
         return
     end
@@ -330,7 +330,7 @@ function M:_upsert_turn(thread_id, turn)
     M.state.turns[thread_id][turn.id] = vim.tbl_deep_extend("force", M.state.turns[thread_id][turn.id] or {}, turn)
 
     for _, item in ipairs(turn.items or {}) do
-        M:_upsert_item(thread_id, turn.id, item)
+        M._upsert_item(thread_id, turn.id, item)
     end
 end
 
@@ -338,7 +338,7 @@ end
 ---@param thread_id string
 ---@param turn_id string
 ---@param item table
-function M:_upsert_item(thread_id, turn_id, item)
+function M._upsert_item(thread_id, turn_id, item)
     if not item or not item.id then
         return
     end
@@ -368,7 +368,7 @@ end
 ---@param item_type string
 ---@param fields? table
 ---@return table
-function M:_ensure_item(item_id, item_type, fields)
+function M._ensure_item(item_id, item_type, fields)
     local item = M.state.items[item_id]
     if item then
         return item
@@ -383,7 +383,7 @@ function M:_ensure_item(item_id, item_type, fields)
 end
 
 --- Register handlers for all transport notification types we care about.
-function M:_register_notifications()
+function M._register_notifications()
     local client = M.client
     if not client then
         return
@@ -394,13 +394,13 @@ function M:_register_notifications()
         local thread_obj = params.thread
         local thread_id = (thread_obj and thread_obj.id) or params.threadId
         if thread_obj then
-            M:_upsert_thread(thread_obj)
+            M._upsert_thread(thread_obj)
         elseif thread_id then
-            M:_upsert_thread({ id = thread_id })
+            M._upsert_thread({ id = thread_id })
         end
-        local root = M:_thread_project_root(thread_id)
-        M:_set_project_current(root, thread_id, M.state.current_turn_id)
-        M:_emit()
+        local root = M._thread_project_root(thread_id)
+        M._set_project_current(root, thread_id, M.state.current_turn_id)
+        M._emit()
     end)
 
     -- Keep local thread status in sync when model-side status changes.
@@ -409,85 +409,85 @@ function M:_register_notifications()
         if thread_obj then
             thread_obj.status = params.status
         end
-        M:_emit()
+        M._emit()
     end)
 
     -- Update token usage counters for status and context rendering.
     client:on_notification("thread/tokenUsage/updated", function(params)
         M.state.token_usage[params.threadId] = params.tokenUsage
-        M:_emit()
+        M._emit()
     end)
 
     -- Track the active turn when a new turn starts.
     client:on_notification("turn/started", function(params)
-        local root = M:_thread_project_root(params.threadId)
+        local root = M._thread_project_root(params.threadId)
         local turn_id = params.turn and params.turn.id or nil
-        M:_set_project_current(root, params.threadId, turn_id)
-        M:_upsert_turn(params.threadId, params.turn)
-        M:_emit()
+        M._set_project_current(root, params.threadId, turn_id)
+        M._upsert_turn(params.threadId, params.turn)
+        M._emit()
     end)
 
     -- Clear active turn when a turn completes.
     client:on_notification("turn/completed", function(params)
-        M:_upsert_turn(params.threadId, params.turn)
-        local root = M:_thread_project_root(params.threadId)
-        local state = M:_ensure_project_state(root)
+        M._upsert_turn(params.threadId, params.turn)
+        local root = M._thread_project_root(params.threadId)
+        local state = M._ensure_project_state(root)
         if params.turn and params.turn.id == state.turn_id then
-            M:_set_project_current(root, params.threadId, nil)
+            M._set_project_current(root, params.threadId, nil)
         end
-        M:_emit()
+        M._emit()
     end)
 
     -- Store diffs keyed by turn for review/diff surfaces.
     client:on_notification("turn/diff/updated", function(params)
         M.state.diff_by_turn[params.turnId] = params.diff
-        M:_emit()
+        M._emit()
     end)
 
     -- Seed item cache as soon as an item starts.
     client:on_notification("item/started", function(params)
-        M:_upsert_item(params.threadId, params.turnId, params.item)
-        M:_emit()
+        M._upsert_item(params.threadId, params.turnId, params.item)
+        M._emit()
     end)
 
     -- Refresh completed items with their final payload.
     client:on_notification("item/completed", function(params)
-        M:_upsert_item(params.threadId, params.turnId, params.item)
-        M:_emit()
+        M._upsert_item(params.threadId, params.turnId, params.item)
+        M._emit()
     end)
 
     -- Append incremental agent message deltas to the active buffer item.
     client:on_notification("item/agentMessage/delta", function(params)
-        local item = M:_ensure_item(params.itemId, "agentMessage", { text = "" })
+        local item = M._ensure_item(params.itemId, "agentMessage", { text = "" })
         item.text = (item.text or "") .. (params.delta or "")
-        M:_upsert_item(params.threadId, params.turnId, item)
-        M:_emit()
+        M._upsert_item(params.threadId, params.turnId, item)
+        M._emit()
     end)
 
     -- Append incremental plan deltas while plan generation streams.
     client:on_notification("item/plan/delta", function(params)
-        local item = M:_ensure_item(params.itemId, "plan", { text = "" })
+        local item = M._ensure_item(params.itemId, "plan", { text = "" })
         item.text = (item.text or "") .. (params.delta or "")
-        M:_upsert_item(params.threadId, params.turnId, item)
-        M:_emit()
+        M._upsert_item(params.threadId, params.turnId, item)
+        M._emit()
     end)
 
     -- Capture server warnings for surface rendering and troubleshooting.
     client:on_notification("warning", function(params)
         table.insert(M.state.warnings, params.message or vim.inspect(params))
-        M:_emit()
+        M._emit()
     end)
 
     -- Capture server errors for surface rendering and troubleshooting.
     client:on_notification("error", function(params)
         table.insert(M.state.errors, params)
-        M:_emit()
+        M._emit()
     end)
 end
 
 --- Ensure underlying transport/client is running and ready for RPC.
 ---@param callback fun(err: table|nil)
-function M:_ensure_client(callback)
+function M._ensure_client(callback)
     if not M.client then
         callback({ message = "codex client is not configured" })
         return
@@ -505,7 +505,7 @@ function M.start_thread(params, callback)
     M.set_current_project(root)
 
     -- Ensure transport is started before sending thread/start request.
-    M:_ensure_client(function(err)
+    M._ensure_client(function(err)
         if err then
             if callback then
                 callback(err, nil)
@@ -524,15 +524,15 @@ function M.start_thread(params, callback)
                 local thread_obj = result_thread(result)
                 local thread_id = result_thread_id(result)
                 if thread_obj then
-                    M:_upsert_thread(thread_obj)
+                    M._upsert_thread(thread_obj)
                 elseif thread_id then
-                    M:_upsert_thread({ id = thread_id })
+                    M._upsert_thread({ id = thread_id })
                 end
 
                 if thread_id then
-                    M:_set_project_current(root, thread_id, nil)
+                    M._set_project_current(root, thread_id, nil)
                 end
-                M:_emit()
+                M._emit()
             end
 
             if callback then
@@ -556,7 +556,7 @@ function M.resume_thread(thread_id, opts, callback)
     M.set_current_project(root)
 
     -- Ensure transport is ready before sending thread/resume request.
-    M:_ensure_client(function(err)
+    M._ensure_client(function(err)
         if err then
             if callback then
                 callback(err, nil)
@@ -570,24 +570,24 @@ function M.resume_thread(thread_id, opts, callback)
                 local thread_obj = result_thread(result)
                 local resolved_thread_id = result_thread_id(result) or thread_id
                 if thread_obj then
-                    M:_upsert_thread(thread_obj)
+                    M._upsert_thread(thread_obj)
                 elseif resolved_thread_id then
-                    M:_upsert_thread({ id = resolved_thread_id })
+                    M._upsert_thread({ id = resolved_thread_id })
                 end
 
                 if resolved_thread_id then
-                    local mapped_root = M:_thread_project_root(resolved_thread_id)
+                    local mapped_root = M._thread_project_root(resolved_thread_id)
                     -- Keep the explicit caller root authoritative for current context.
                     if root ~= "" then
-                        M:_set_project_current(root, resolved_thread_id, nil)
+                        M._set_project_current(root, resolved_thread_id, nil)
                         if mapped_root ~= "" and mapped_root ~= root then
-                            M:_set_project_current(mapped_root, resolved_thread_id, nil)
+                            M._set_project_current(mapped_root, resolved_thread_id, nil)
                         end
                     else
-                        M:_set_project_current(mapped_root, resolved_thread_id, nil)
+                        M._set_project_current(mapped_root, resolved_thread_id, nil)
                     end
                 end
-                M:_emit()
+                M._emit()
             end
 
             if callback then
@@ -606,7 +606,7 @@ function M.list_threads(params, callback)
     M.set_current_project(root)
 
     -- Ensure transport is ready before querying thread list.
-    M:_ensure_client(function(err)
+    M._ensure_client(function(err)
         if err then
             if callback then
                 callback(err, nil)
@@ -625,13 +625,13 @@ function M.list_threads(params, callback)
             if not request_err and result then
                 local filtered = {}
                 for _, thread_obj in ipairs(result.data or {}) do
-                    M:_upsert_thread(thread_obj)
-                    if M:_thread_project_root(thread_obj.id) == root then
+                    M._upsert_thread(thread_obj)
+                    if M._thread_project_root(thread_obj.id) == root then
                         table.insert(filtered, thread_obj)
                     end
                 end
                 result.data = filtered
-                M:_emit()
+                M._emit()
             end
 
             if callback then
@@ -641,8 +641,6 @@ function M.list_threads(params, callback)
     end)
 end
 
----@param thread_obj table
----@return string
 --- Infer the likely project root backing a thread using known metadata fields.
 ---@param thread_obj table
 ---@return string
@@ -655,8 +653,6 @@ local function inferred_thread_root(thread_obj)
     return normalize_project_root(thread_root)
 end
 
----@param thread_obj table
----@return string
 --- Produce a descending sort key for threads from activity timestamps.
 ---@param thread_obj table
 ---@return string
@@ -683,7 +679,7 @@ function M.ensure_chat_thread(root, callback)
     end
 
     -- Ensure transport is ready before selecting/creating chat thread.
-    M:_ensure_client(function(err)
+    M._ensure_client(function(err)
         if err then
             callback(err, nil)
             return
@@ -707,7 +703,7 @@ function M.ensure_chat_thread(root, callback)
 
                 local threads = result and result.data or {}
                 for _, thread_obj in ipairs(threads) do
-                    M:_upsert_thread(thread_obj)
+                    M._upsert_thread(thread_obj)
                 end
 
                 -- Prefer most recently active threads when scanning candidates.
@@ -793,7 +789,7 @@ function M.read_thread(thread_id, opts, callback)
     M.set_current_project(root)
 
     -- Ensure transport is ready before reading thread history.
-    M:_ensure_client(function(err)
+    M._ensure_client(function(err)
         if err then
             if callback then
                 callback(err, nil)
@@ -804,17 +800,17 @@ function M.read_thread(thread_id, opts, callback)
         -- Fetch thread payload, store the current project mapping, and refresh listeners.
         M.client:request("thread/read", { threadId = thread_id, includeTurns = true }, function(request_err, result)
             if not request_err and result and result.thread then
-                M:_upsert_thread(result.thread)
-                local mapped_root = M:_thread_project_root(result.thread.id)
+                M._upsert_thread(result.thread)
+                local mapped_root = M._thread_project_root(result.thread.id)
                 if root ~= "" then
-                    M:_set_project_current(root, result.thread.id, nil)
+                    M._set_project_current(root, result.thread.id, nil)
                     if mapped_root ~= "" and mapped_root ~= root then
-                        M:_set_project_current(mapped_root, result.thread.id, nil)
+                        M._set_project_current(mapped_root, result.thread.id, nil)
                     end
                 else
-                    M:_set_project_current(mapped_root, result.thread.id, nil)
+                    M._set_project_current(mapped_root, result.thread.id, nil)
                 end
-                M:_emit()
+                M._emit()
             end
 
             if callback then
@@ -846,9 +842,9 @@ function M.start_turn(input, opts, callback)
         -- Kick off a turn request for the prepared thread.
         M.client:request("turn/start", request, function(request_err, result)
             if not request_err and result and result.turn then
-                M:_set_project_current(root, thread_id, result.turn.id)
-                M:_upsert_turn(thread_id, result.turn)
-                M:_emit()
+                M._set_project_current(root, thread_id, result.turn.id)
+                M._upsert_turn(thread_id, result.turn)
+                M._emit()
             end
 
             if callback then
@@ -858,7 +854,7 @@ function M.start_turn(input, opts, callback)
     end
 
     -- Ensure transport is ready before creating a missing thread or sending the first turn.
-    M:_ensure_client(function(err)
+    M._ensure_client(function(err)
         if err then
             if callback then
                 callback(err, nil)
