@@ -556,17 +556,38 @@ local function window_width()
 end
 
 ---@param line string
+---@return string
+--- Remove right-side padding before recalculating a highlighted row width.
+local function trim_line_padding(line)
+    local trimmed = line:gsub("%s+$", "")
+    return trimmed
+end
+
+---@param line string
+---@return string
+--- Remove renderer-owned side margin before recalculating chrome for a fresh width.
+local function trim_line_margin(line)
+    local margin = (" "):rep(window_horizontal_margin)
+    if margin ~= "" and vim.startswith(line, margin) then
+        return line:sub(#margin + 1)
+    end
+
+    return line
+end
+
+---@param line string
 ---@param width integer
 ---@return string
 --- Pad a rendered chrome line so highlighted rows keep a right-side margin.
 local function pad_line_to_width(line, width)
     local target_width = math.max(width - window_horizontal_margin, 0)
-    local display_width = vim.fn.strdisplaywidth(line)
+    local content = trim_line_padding(line)
+    local display_width = vim.fn.strdisplaywidth(content)
     if display_width >= target_width then
-        return line
+        return content
     end
 
-    return line .. (" "):rep(target_width - display_width)
+    return content .. (" "):rep(target_width - display_width)
 end
 
 ---@return "chat_footer"|false
@@ -655,7 +676,7 @@ end
 local function apply_feed_text_margin(lines)
     local margin = (" "):rep(window_horizontal_margin)
     for index, line in ipairs(lines) do
-        lines[index] = margin .. line
+        lines[index] = margin .. trim_line_margin(trim_line_padding(line))
     end
 end
 
@@ -1326,8 +1347,8 @@ function M.open()
         if M.resize_autocmd then
             pcall(vim.api.nvim_del_autocmd, M.resize_autocmd)
         end
-        M.resize_autocmd = vim.api.nvim_create_autocmd("VimResized", {
-            -- Keep fractional chat dimensions aligned with the resized editor grid.
+        M.resize_autocmd = vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, {
+            -- Keep fractional chat dimensions aligned with editor and split resizing.
             callback = resize_chat_window,
         })
         M.edit_autocmd = vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
