@@ -29,11 +29,19 @@ M.groups = {
     float_title = "CodexIdeFloatTitle",
 }
 
+---@type table<string, boolean>
+local owned_groups = {}
+
+for _, group in pairs(M.groups) do
+    owned_groups[group] = true
+end
+
 ---@param group string
----@param target string
---- Define a plugin highlight group as a fallback link to an existing editor group.
-local function link_group(group, target)
-    vim.api.nvim_set_hl(0, group, { link = target })
+---@param definition table
+--- Define one plugin-owned highlight group and reject accidental foreign targets.
+local function set_group(group, definition)
+    assert(owned_groups[group], ("attempted to define non-Codex highlight group: %s"):format(group))
+    vim.api.nvim_set_hl(0, group, definition)
 end
 
 ---@param group string
@@ -42,11 +50,11 @@ end
 --- Define a background highlight or fall back to a linked editor group.
 local function define_background(group, background, fallback)
     if background == false or background == nil then
-        link_group(group, fallback)
+        set_group(group, { link = fallback })
         return
     end
 
-    vim.api.nvim_set_hl(0, group, { bg = background })
+    set_group(group, { bg = background })
 end
 
 ---@param style CodexIdeChatWindowStyleConfig|false
@@ -85,33 +93,33 @@ function M.define(style)
     define_background(M.groups.chat_normal, style and style.background, "Normal")
     define_background(M.groups.chat_input, style and style.input_background, "Normal")
     define_background(M.groups.chat_input_text, style and style.input_background, "Normal")
-    vim.api.nvim_set_hl(
-        0,
-        M.groups.chat_input_placeholder,
-        text_definition(style, style and style.input_background, style and style.input_placeholder, "Comment")
-    )
+    set_group(M.groups.chat_input_placeholder, text_definition(
+        style,
+        style and style.input_background,
+        style and style.input_placeholder,
+        "Comment"
+    ))
 
-    define_background(M.groups.chat_user_message, style and style.user_message_background, "Visual")
-    vim.api.nvim_set_hl(
-        0,
-        M.groups.chat_user_message_title,
-        text_definition(style, style and style.user_message_background, style and style.item_title, "Title", true)
-    )
+    set_group(M.groups.chat_user_message, { link = "Normal" })
+    set_group(M.groups.chat_user_message_title, { link = "Normal" })
 
     define_background(M.groups.chat_item, style and style.item_background, "NormalFloat")
-    vim.api.nvim_set_hl(
-        0,
-        M.groups.chat_item_title,
-        text_definition(style, style and style.item_background, style and style.item_title, "Title", true)
-    )
-    vim.api.nvim_set_hl(
-        0,
-        M.groups.chat_item_muted,
-        text_definition(style, style and style.item_background, style and style.item_muted, "Comment")
-    )
+    set_group(M.groups.chat_item_title, text_definition(
+        style,
+        style and style.item_background,
+        style and style.item_title,
+        "Title",
+        true
+    ))
+    set_group(M.groups.chat_item_muted, text_definition(
+        style,
+        style and style.item_background,
+        style and style.item_muted,
+        "Comment"
+    ))
 
-    link_group(M.groups.float_border, "FloatBorder")
-    link_group(M.groups.float_title, "FloatTitle")
+    set_group(M.groups.float_border, { link = "FloatBorder" })
+    set_group(M.groups.float_title, { link = "FloatTitle" })
 end
 
 ---@param style CodexIdeChatWindowStyleConfig|false
@@ -130,5 +138,7 @@ function M.winhighlight(style)
     table.sort(parts)
     return table.concat(parts, ",")
 end
+
+M.define(nil)
 
 return M

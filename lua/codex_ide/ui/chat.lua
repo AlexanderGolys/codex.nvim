@@ -1192,8 +1192,8 @@ local function format_item(item, lines, highlights)
             highlights,
             nil,
             user_message_lines(item),
-            "Normal",
-            "Normal"
+            hl.groups.chat_user_message,
+            hl.groups.chat_user_message_title
         )
         return
     end
