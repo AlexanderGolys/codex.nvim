@@ -127,6 +127,20 @@ local function apply_window_style(win, style)
     end
 end
 
+---@param win integer
+--- Apply chat-local display options that make feed text wrap inside the chat surface.
+local function apply_chat_window_options(win)
+    if not vim.api.nvim_win_is_valid(win) then
+        return
+    end
+
+    vim.wo[win].wrap = true
+    vim.wo[win].linebreak = true
+    vim.wo[win].breakindent = true
+    vim.wo[win].virtualedit = "onemore"
+    vim.wo[win].statusline = " "
+end
+
 ---@return CodexIdeChatKeymapsConfig|false
 local function chat_keymaps()
     local keymaps = config.get().keymaps
@@ -214,6 +228,13 @@ local function snacks_window_options(window, position, maps)
         border = window.border,
         enter = window.enter,
         keys = snacks_keys(maps),
+        wo = {
+            wrap = true,
+            linebreak = true,
+            breakindent = true,
+            virtualedit = "onemore",
+            statusline = " ",
+        },
     }
 
     if position == "float" then
@@ -894,8 +915,7 @@ function M.refresh()
     apply_input_highlights(input)
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
-        vim.wo[M.win.win].virtualedit = "onemore"
-        vim.wo[M.win.win].statusline = " "
+        apply_chat_window_options(M.win.win)
         vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines - 1, 1), input_left_padding + #input })
         clamp_scroll_to_input()
     end
@@ -988,6 +1008,7 @@ function M.open()
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.api.nvim_set_current_win(M.win.win)
+        apply_chat_window_options(M.win.win)
         M.refresh()
         if not current and not M.bootstrapping then
             M._bootstrap_thread(project_root)
@@ -1027,10 +1048,7 @@ function M.open()
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         apply_window_style(M.win.win, window.style)
-        vim.wo[M.win.win].wrap = true
-        vim.wo[M.win.win].linebreak = true
-        vim.wo[M.win.win].breakindent = true
-        vim.wo[M.win.win].virtualedit = "onemore"
+        apply_chat_window_options(M.win.win)
 
         vim.api.nvim_create_autocmd({ "CursorMovedI", "ModeChanged" }, {
             buffer = M.buf,
