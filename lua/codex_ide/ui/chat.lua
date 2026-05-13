@@ -138,6 +138,8 @@ local function apply_chat_window_options(win)
     vim.wo[win].linebreak = true
     vim.wo[win].breakindent = true
     vim.wo[win].virtualedit = "onemore"
+    vim.wo[win].number = false
+    vim.wo[win].relativenumber = false
     vim.wo[win].statusline = " "
 end
 
@@ -233,6 +235,8 @@ local function snacks_window_options(window, position, maps)
             linebreak = true,
             breakindent = true,
             virtualedit = "onemore",
+            number = false,
+            relativenumber = false,
             statusline = " ",
         },
     }
