@@ -1189,8 +1189,8 @@ local function format_item(item, lines, highlights)
             highlights,
             nil,
             user_message_lines(item),
-            nil,
-            nil
+            "Normal",
+            "Normal"
         )
         return
     end
@@ -1198,7 +1198,7 @@ local function format_item(item, lines, highlights)
     if item.type == "agentMessage" then
         local agent_lines = vim.split(item.text or "", "\n", { plain = true })
         for _, line in ipairs(agent_lines) do
-            push_line(lines, highlights, line, hl.groups.chat_item_muted)
+            push_line(lines, highlights, line)
         end
         return
     end
@@ -1407,8 +1407,7 @@ function M.open()
     M.buf = vim.api.nvim_create_buf(false, true)
     vim.bo[M.buf].buftype = "nofile"
     vim.bo[M.buf].bufhidden = "hide"
-    vim.bo[M.buf].filetype = "codex_ide_chat"
-    vim.bo[M.buf].syntax = "markdown"
+    vim.bo[M.buf].filetype = "markdown"
     vim.bo[M.buf].modifiable = true
 
     local maps = chat_keymaps()
