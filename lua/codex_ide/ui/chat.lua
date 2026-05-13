@@ -379,6 +379,18 @@ local function bottom_locked_topline(input_bottom, height)
     return math.max(input_bottom - height + 1, 1)
 end
 
+---@param win integer
+---@param input_line integer
+---@param input_bottom integer
+--- Ask Neovim to place the input box lower border on the last visible row.
+local function anchor_input_box_bottom(win, input_line, input_bottom)
+    vim.api.nvim_win_call(win, function()
+        vim.api.nvim_win_set_cursor(win, { input_bottom, 0 })
+        vim.cmd("normal! zb")
+        vim.api.nvim_win_set_cursor(win, { input_line, input_left_padding })
+    end)
+end
+
 --- Keep the viewport bottom-anchored once the full input box is visible.
 local function clamp_scroll_to_input()
     if M.scroll_locking then
@@ -395,9 +407,7 @@ local function clamp_scroll_to_input()
     local input_top, input_bottom = input_box_bounds()
     local target_top = bottom_locked_topline(input_bottom, vim.api.nvim_win_get_height(win))
     if top > target_top or (input_top >= top and input_bottom <= bottom) then
-        vim.api.nvim_win_call(win, function()
-            vim.fn.winrestview({ topline = target_top })
-        end)
+        anchor_input_box_bottom(win, math.max(input_bottom - 1, 1), input_bottom)
     end
     M.scroll_locking = false
 end
