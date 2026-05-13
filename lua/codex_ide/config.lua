@@ -103,7 +103,7 @@ M.defaults = {
         },
     },
     keymaps = {
-        toggle_chat = "<F13>",
+        toggle_chat = "<leader>kk",
         chat = {
             close = "q",
             send = "<CR>",

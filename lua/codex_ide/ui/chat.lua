@@ -154,8 +154,8 @@ local function apply_window_style(win, style)
 
     local window_highlights = hl.winhighlight(style)
     local statusline_highlights = ("StatusLine:%s,StatusLineNC:%s"):format(
-        "CodexIdeChatInput",
-        "CodexIdeChatInput"
+        hl.groups.chat_input,
+        hl.groups.chat_input
     )
     if window_highlights and window_highlights ~= "" then
         vim.wo[win].winhighlight = ("%s,%s"):format(window_highlights, statusline_highlights)
@@ -1149,7 +1149,7 @@ apply_input_highlights = function(input)
             line,
             0,
             {
-                hl_group = "CodexIdeChatInput",
+                hl_group = hl.groups.chat_input,
                 hl_eol = true,
                 end_col = 0,
             }
@@ -1160,7 +1160,7 @@ apply_input_highlights = function(input)
         vim.api.nvim_buf_add_highlight(
             M.buf,
             input_namespace,
-            "CodexIdeChatInputText",
+            hl.groups.chat_input_text,
             start_line + 1,
             input_left_padding,
             input_left_padding + #input
@@ -1176,7 +1176,7 @@ apply_input_highlights = function(input)
     local text = vim.api.nvim_buf_get_lines(M.buf, start_line + 1, start_line + 2, false)[1] or ""
     local extmark_col = math.max(0, math.min(input_left_padding, #text))
     vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, extmark_col, {
-        virt_text = { { placeholder, "CodexIdeChatInputPlaceholder" } },
+        virt_text = { { placeholder, hl.groups.chat_input_placeholder } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
     })
@@ -1192,8 +1192,8 @@ local function format_item(item, lines, highlights)
             highlights,
             nil,
             user_message_lines(item),
-            "CodexIdeChatUserMessage",
-            "CodexIdeChatUserMessageTitle"
+            hl.groups.chat_user_message,
+            hl.groups.chat_user_message_title
         )
         return
     end
@@ -1206,14 +1206,14 @@ local function format_item(item, lines, highlights)
         return
     end
 
-    local content_highlight = boxed_item_types[item.type] and "CodexIdeChatItem" or "CodexIdeChatItemMuted"
+    local content_highlight = boxed_item_types[item.type] and hl.groups.chat_item or hl.groups.chat_item_muted
     push_box(
         lines,
         highlights,
         item_title(item),
         boxed_item_lines(item),
-        "CodexIdeChatItem",
-        "CodexIdeChatItemTitle",
+        hl.groups.chat_item,
+        hl.groups.chat_item_title,
         content_highlight
     )
 end

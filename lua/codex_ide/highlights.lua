@@ -22,47 +22,75 @@
 ---@field force? boolean
 
 ---@class CodexIdeHighlights
----@field groups table<string, CodexIdeHighlightSpec>
+---@field groups CodexIdeHighlightGroups
+---@field specs table<string, CodexIdeHighlightSpec>
 local M = {}
 
+---@class CodexIdeHighlightGroups
+---@field chat_normal string
+---@field chat_input string
+---@field chat_input_text string
+---@field chat_input_placeholder string
+---@field chat_user_message string
+---@field chat_user_message_title string
+---@field chat_item string
+---@field chat_item_title string
+---@field chat_item_muted string
+---@field float_border string
+---@field float_title string
+
 M.groups = {
-    CodexIdeChatNormal = {
+    chat_normal = "CodexIdeChatNormal",
+    chat_input = "CodexIdeChatInput",
+    chat_input_text = "CodexIdeChatInputText",
+    chat_input_placeholder = "CodexIdeChatInputPlaceholder",
+    chat_user_message = "CodexIdeChatUserMessage",
+    chat_user_message_title = "CodexIdeChatUserMessageTitle",
+    chat_item = "CodexIdeChatItem",
+    chat_item_title = "CodexIdeChatItemTitle",
+    chat_item_muted = "CodexIdeChatItemMuted",
+    float_border = "CodexIdeFloatBorder",
+    float_title = "CodexIdeFloatTitle",
+}
+
+M.specs = {
+    [M.groups.chat_normal] = {
         fg = { from = "Normal", attr = "fg" },
         bg = { from = "Normal", attr = "bg" },
     },
-    CodexIdeChatInput = {
+    [M.groups.chat_input] = {
         bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 },
     },
-    CodexIdeChatInputText = {
+    [M.groups.chat_input_text] = {
         fg = { from = "Normal", attr = "fg" },
         bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 },
     },
-    CodexIdeChatInputPlaceholder = {
+    [M.groups.chat_input_placeholder] = {
         fg = { from = "Comment", attr = "fg" },
         bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 },
     },
-    CodexIdeChatUserMessage = {
+    [M.groups.chat_user_message] = {
         link = "Normal",
     },
-    CodexIdeChatUserMessageTitle = {
+    [M.groups.chat_user_message_title] = {
         link = "Normal",
     },
-    CodexIdeChatItem = {
+    [M.groups.chat_item] = {
         bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 },
     },
-    CodexIdeChatItemTitle = {
+    [M.groups.chat_item_title] = {
         fg = { from = "Title", attr = "fg" },
         bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 },
         bold = true,
     },
-    CodexIdeChatItemMuted = {
+    [M.groups.chat_item_muted] = {
         fg = { from = "Comment", attr = "fg" },
         bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 },
     },
-    CodexIdeFloatBorder = {
+    [M.groups.float_border] = {
         link = "FloatBorder",
     },
-    CodexIdeFloatTitle = {
+    [M.groups.float_title] = {
         link = "FloatTitle",
     },
 }
@@ -263,7 +291,7 @@ end
 --- Copy every built-in Codex highlight definition.
 local function copy_groups()
     local groups = {}
-    for name, spec in pairs(M.groups) do
+    for name, spec in pairs(M.specs) do
         groups[name] = copy_spec(spec)
     end
 
@@ -322,24 +350,24 @@ local function groups_for_style(style)
         return groups
     end
 
-    set_spec(groups, "CodexIdeChatNormal", with_background(groups.CodexIdeChatNormal, style.background))
-    set_spec(groups, "CodexIdeChatInput", with_background(groups.CodexIdeChatInput, style.input_background))
-    set_spec(groups, "CodexIdeChatInputText", with_background(groups.CodexIdeChatInputText, style.input_background))
+    set_spec(groups, M.groups.chat_normal, with_background(groups[M.groups.chat_normal], style.background))
+    set_spec(groups, M.groups.chat_input, with_background(groups[M.groups.chat_input], style.input_background))
+    set_spec(groups, M.groups.chat_input_text, with_background(groups[M.groups.chat_input_text], style.input_background))
     set_spec(
         groups,
-        "CodexIdeChatInputPlaceholder",
-        with_text_style(groups.CodexIdeChatInputPlaceholder, style.input_background, style.input_placeholder)
+        M.groups.chat_input_placeholder,
+        with_text_style(groups[M.groups.chat_input_placeholder], style.input_background, style.input_placeholder)
     )
-    set_spec(groups, "CodexIdeChatItem", with_background(groups.CodexIdeChatItem, style.item_background))
+    set_spec(groups, M.groups.chat_item, with_background(groups[M.groups.chat_item], style.item_background))
     set_spec(
         groups,
-        "CodexIdeChatItemTitle",
-        with_text_style(groups.CodexIdeChatItemTitle, style.item_background, style.item_title, true)
+        M.groups.chat_item_title,
+        with_text_style(groups[M.groups.chat_item_title], style.item_background, style.item_title, true)
     )
     set_spec(
         groups,
-        "CodexIdeChatItemMuted",
-        with_text_style(groups.CodexIdeChatItemMuted, style.item_background, style.item_muted)
+        M.groups.chat_item_muted,
+        with_text_style(groups[M.groups.chat_item_muted], style.item_background, style.item_muted)
     )
 
     return groups
