@@ -1,6 +1,7 @@
 ---@class CodexIdeHighlightGroups
 ---@field chat_normal string
 ---@field chat_input string
+---@field chat_input_text string
 ---@field chat_input_placeholder string
 ---@field chat_user_message string
 ---@field chat_user_message_title string
@@ -17,6 +18,7 @@ local M = {}
 M.groups = {
     chat_normal = "CodexIdeChatNormal",
     chat_input = "CodexIdeChatInput",
+    chat_input_text = "CodexIdeChatInputText",
     chat_input_placeholder = "CodexIdeChatInputPlaceholder",
     chat_user_message = "CodexIdeChatUserMessage",
     chat_user_message_title = "CodexIdeChatUserMessageTitle",
@@ -82,6 +84,7 @@ end
 function M.define(style)
     define_background(M.groups.chat_normal, style and style.background, "Normal")
     define_background(M.groups.chat_input, style and style.input_background, "Normal")
+    link_group(M.groups.chat_input_text, "Normal")
     vim.api.nvim_set_hl(
         0,
         M.groups.chat_input_placeholder,

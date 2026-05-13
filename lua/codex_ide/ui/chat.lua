@@ -1004,6 +1004,14 @@ apply_input_highlights = function(input)
     end
 
     if input ~= "" then
+        vim.api.nvim_buf_add_highlight(
+            M.buf,
+            input_namespace,
+            hl.groups.chat_input_text,
+            start_line + 1,
+            input_left_padding,
+            input_left_padding + #input
+        )
         return
     end
 
