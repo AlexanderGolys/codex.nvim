@@ -781,6 +781,37 @@ end
 
 local apply_input_highlights
 
+---@param input string
+---@return string
+--- Render the editable prompt text back into the fixed input-box row.
+local function input_box_line(input)
+    local line = (" "):rep(input_left_padding) .. input
+    local width = window_width()
+    if not width then
+        return line
+    end
+
+    return pad_line_to_width(line, width)
+end
+
+---@param input string
+--- Keep user edits inside the prompt row without letting them reshape the box.
+local function normalize_input_line(input)
+    if not M.buf or not M.input_line or not vim.api.nvim_buf_is_valid(M.buf) then
+        return
+    end
+
+    local desired = input_box_line(input)
+    local current = vim.api.nvim_buf_get_lines(M.buf, M.input_line - 1, M.input_line, false)[1]
+    if current == desired then
+        return
+    end
+
+    M.rendering = true
+    vim.api.nvim_buf_set_lines(M.buf, M.input_line - 1, M.input_line, false, { desired })
+    M.rendering = false
+end
+
 --- Restore protected chat content when edits touch anything outside the input line.
 local function restore_protected_regions()
     if M.rendering then
@@ -793,7 +824,9 @@ local function restore_protected_regions()
         return
     end
 
+    normalize_input_line(input)
     apply_input_highlights(input)
+    clamp_cursor_to_input()
     if M.protected_lines and M.input_line then
         M.protected_lines[M.input_line] = vim.api.nvim_buf_get_lines(M.buf, M.input_line - 1, M.input_line, false)[1]
     end
@@ -1042,14 +1075,6 @@ local function apply_feed_highlights(lines, highlights)
     end
 end
 
----@param text string
----@param preferred integer
----@return integer
---- Clamp a buffer column to the current line length before placing highlights.
-local function bounded_col(text, preferred)
-    return math.max(0, math.min(preferred, #text))
-end
-
 ---@param input string
 apply_input_highlights = function(input)
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
@@ -1062,29 +1087,24 @@ apply_input_highlights = function(input)
     local start_line = math.max(line_count - input_box_height, 0)
     for line = start_line, line_count - 1 do
         local text = vim.api.nvim_buf_get_lines(M.buf, line, line + 1, false)[1] or ""
-        local start_col = bounded_col(text, window_horizontal_margin)
-        local end_col = math.max(start_col, #text)
         vim.api.nvim_buf_add_highlight(
             M.buf,
             input_namespace,
             hl.groups.chat_input,
             line,
-            start_col,
-            end_col
+            window_horizontal_margin,
+            math.max(#text, window_horizontal_margin)
         )
     end
 
     if input ~= "" then
-        local text = vim.api.nvim_buf_get_lines(M.buf, start_line + 1, start_line + 2, false)[1] or ""
-        local start_col = bounded_col(text, input_left_padding)
-        local end_col = math.max(start_col, bounded_col(text, input_left_padding + #input))
         vim.api.nvim_buf_add_highlight(
             M.buf,
             input_namespace,
             hl.groups.chat_input_text,
             start_line + 1,
-            start_col,
-            end_col
+            input_left_padding,
+            input_left_padding + #input
         )
         return
     end
@@ -1095,7 +1115,8 @@ apply_input_highlights = function(input)
     end
 
     local text = vim.api.nvim_buf_get_lines(M.buf, start_line + 1, start_line + 2, false)[1] or ""
-    vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, bounded_col(text, input_left_padding), {
+    local extmark_col = math.max(0, math.min(input_left_padding, #text))
+    vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, extmark_col, {
         virt_text = { { placeholder, hl.groups.chat_input_placeholder } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
@@ -1345,9 +1366,9 @@ function M.open()
         apply_window_style(M.win.win, window.style)
         apply_chat_window_options(M.win.win)
 
-        vim.api.nvim_create_autocmd({ "CursorMovedI", "ModeChanged" }, {
+        vim.api.nvim_create_autocmd({ "CursorMovedI", "InsertEnter", "ModeChanged" }, {
             buffer = M.buf,
-            -- Keep cursor locked to input area in response to mode/move events.
+            -- Teleport insert-mode entry and movement back into the input box.
             callback = clamp_cursor_to_input,
         })
 
