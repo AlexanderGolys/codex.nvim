@@ -18,7 +18,9 @@ end-to-end IDE flows. Chat polish can come later.
 
 - Use `codex app-server --listen stdio://` as the primary runtime integration.
 - Implement the plugin core in Lua and keep Neovim as the main runtime.
-- Use generated app-server JSON schemas as the protocol reference.
+- Use generated app-server JSON schemas as the protocol source of truth.
+- Treat the official IDE extensions and Codex CLI/TUI as product and behavior
+  references, but keep app-server as the API foundation used by this plugin.
 - Use `snacks.nvim` as the required UI foundation for pickers, floating panels,
   notifications, and layout primitives.
 - Do not build v1 around the Python Codex SDK. It is useful as a reference, but
@@ -123,10 +125,40 @@ end-to-end IDE flows. Chat polish can come later.
 - Treat CLI "IDE data" as editor-provided context: current file, current
   selection, open files, active editor metadata, and similar context used by
   `/ide` or auto-context.
-- First implement explicit context attachments through app-server turn input
-  items and mention-style payloads.
+- Implement explicit context attachments for:
+  - current file
+  - visual selection
+  - open tabs
+  - diagnostics
+  - project metadata
+- Use structured `/ide`-style Markdown for editor state that should be visible
+  as context around a prompt.
+- Use path-in-text attachment for file references where matching CLI behavior is
+  useful.
+- Treat app-server `mention` input as a tool-target feature for apps, plugins,
+  and skills, not as the default file-context mechanism.
 - Later investigate the CLI local IDE context IPC path so the standalone Codex
   TUI can request context from Neovim as well.
+
+### Phase 6: Context And Submission Modes - Planned
+
+- Keep normal chat prompts on `turn/start`.
+- Add active-turn steering through `turn/steer` for messages that should affect
+  the currently running turn without creating a new turn boundary.
+- Prototype background notes for "btw, remember..." input that should be taken
+  into account without inviting a direct reply.
+- Compare both active-turn note transports before committing to final UX:
+  - `turn/steer` with an explicit background-note wrapper
+  - `thread/inject_items` with raw synthetic Responses history
+- Use `thread/inject_items` for persistent synthetic history only when that
+  persistence is intentional and visible in the feature design.
+- Add composer-level modes later so users can choose between ordinary prompt,
+  steer, background note, file/context attachment, and review-oriented input
+  without relying on separate commands forever.
+- Start with a proof-of-concept command such as `:CodexNote ...`, but treat it
+  as a proving slice for richer message/context modes rather than the final UI.
+- Make context payloads previewable before sending, especially file, selection,
+  diagnostics, and synthetic note payloads.
 
 ## Current Status
 
@@ -165,7 +197,15 @@ The current plugin can:
 - Context attachment module:
   - current file as a Codex input item
   - visual selection as a Codex input item
+  - open tabs and active editor metadata
+  - diagnostics context
   - stable formatting for file path, range, and selected text
+- Submission modes:
+  - `turn/steer` helper
+  - `thread/inject_items` helper
+  - proof-of-concept `:CodexNote ...`
+  - background-note wrapper text
+  - preview for generated context/note payloads
 - Picker module:
   - proper `snacks.nvim` thread picker
   - model picker from `model/list`
@@ -236,6 +276,11 @@ codex app-server generate-json-schema --experimental --out /tmp/codex-schema
 
 - `codex app-server` is the correct foundation because it is the Codex interface
   exposed for IDE and app integrations.
+- Generated app-server schemas should be checked before adding or changing
+  protocol payloads.
+- The official IDE extension and CLI/TUI should guide product behavior, but the
+  plugin should not fall back to CLI wrapping when app-server exposes the needed
+  capability.
 - `snacks.nvim` remains the required UI dependency.
 - v1 should prioritize local Codex IDE parity over cloud delegation.
 - Cloud tasks, image generation polish, realtime voice, and full CLI `/ide` IPC

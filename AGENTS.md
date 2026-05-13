@@ -28,6 +28,12 @@ This repository has a different mission:
 ## Core Product Principles
 
 - Treat the official Codex IDE extension as the main product reference.
+- Treat `codex app-server` and its generated schemas as the primary API surface
+  available to this plugin. Check app-server protocol docs/schemas before
+  designing transport, context, turn, review, approval, or submission behavior.
+- Use the Codex CLI/TUI and official IDE extensions as behavior references, but
+  do not design new features around CLI wrapping when app-server exposes the
+  needed capability.
 - Use Codex-native concepts such as `thread`, `turn`, `item`, `review`, and `approval`.
 - Avoid wrapper-era terminology like `workspace` unless it is clearly just a local UI helper.
 - Build native Neovim IDE behaviors first:
@@ -137,6 +143,18 @@ These names are examples, not a rigid directory contract, but the architecture s
 These are key conclusions from the planning discussion and should not be forgotten:
 
 - This project is trying to follow OpenAI’s Codex IDE extension vision, not just build a useful personal wrapper.
+- `codex app-server` is the API foundation for this plugin. The SDKs are
+  secondary references, while the CLI/TUI and official IDE extension are product
+  behavior references.
+- Context should be treated as thread history plus structured next-turn or
+  same-turn input, not as one editable context file.
+- The context roadmap should include current file, selection, open tabs,
+  diagnostics, project metadata, `/ide`-style structured Markdown, path-in-text
+  references, app/plugin/skill mentions, active-turn steering, and raw history
+  injection.
+- Background notes such as "btw, remember..." are a distinct submission mode
+  worth prototyping because they should influence current work without forcing a
+  direct reply.
 - A plugin can still count as a real IDE integration even if the live chat surface is imperfect at first.
 - The main risk is not using dependencies; the main risk is letting dependencies define the product semantics.
 - `snacks.nvim` is preferred over `telescope.nvim` here because this project needs a broad IDE-like UI foundation, not just a picker.

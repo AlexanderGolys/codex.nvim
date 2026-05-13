@@ -13,7 +13,8 @@ function M.setup(options)
     M.client = M.client or Client.new()
     require("codex_ide.thread").setup(M.client)
     require("codex_ide.commands").setup(M)
-    if current_config.integrations.lualine then
+    local integrations = current_config.integrations or {}
+    if integrations.lualine then
         require("codex_ide.integrations.lualine").apply()
     end
 end
