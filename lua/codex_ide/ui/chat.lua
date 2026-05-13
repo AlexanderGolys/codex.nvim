@@ -718,13 +718,24 @@ local function protected_region_changed()
     return false
 end
 
+local apply_input_highlights
+
 --- Restore protected chat content when edits touch anything outside the input line.
 local function restore_protected_regions()
-    if M.rendering or not protected_region_changed() then
+    if M.rendering then
         return
     end
 
-    M.refresh(input_at_line(M.input_line) or current_input())
+    local input = input_at_line(M.input_line) or current_input()
+    if protected_region_changed() then
+        M.refresh(input)
+        return
+    end
+
+    apply_input_highlights(input)
+    if M.protected_lines and M.input_line then
+        M.protected_lines[M.input_line] = vim.api.nvim_buf_get_lines(M.buf, M.input_line - 1, M.input_line, false)[1]
+    end
 end
 
 ---@param value any
@@ -971,7 +982,7 @@ local function apply_feed_highlights(lines, highlights)
 end
 
 ---@param input string
-local function apply_input_highlights(input)
+apply_input_highlights = function(input)
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
         return
     end
