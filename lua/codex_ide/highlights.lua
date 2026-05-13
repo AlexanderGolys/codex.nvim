@@ -84,7 +84,7 @@ end
 function M.define(style)
     define_background(M.groups.chat_normal, style and style.background, "Normal")
     define_background(M.groups.chat_input, style and style.input_background, "Normal")
-    link_group(M.groups.chat_input_text, "Normal")
+    define_background(M.groups.chat_input_text, style and style.input_background, "Normal")
     vim.api.nvim_set_hl(
         0,
         M.groups.chat_input_placeholder,
