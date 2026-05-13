@@ -133,7 +133,7 @@ require("codex_ide").setup({
 })
 ```
 
-`chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts. Anchored positions use a floating Snacks window instead of a split, so the chat surface does not reserve a local Neovim statusline row.
+`chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts. Anchored positions open as real Neovim splits, while `"float"` and `"floating"` use a floating window.
 By default, `chat_window.style` gives the chat surface no custom background color while leaving border and title highlights on the active theme defaults. Set `chat_window.style = false`, override `style.background`, or provide a custom `style.winhighlight` map to change that behavior.
 All highlight group names and highlight-definition behavior used by the plugin live in `codex_ide.highlights`. UI modules consume those constants instead of hardcoding group names locally.
 

@@ -216,9 +216,9 @@ end
 ---@param position string
 ---@param maps CodexIdeChatKeymapsConfig|false
 ---@return table
---- Build Snacks window options while keeping anchored chat panels out of split statuslines.
+--- Build Snacks window options for the explicitly floating chat window.
 local function snacks_window_options(window, position, maps)
-    local opts = {
+    return {
         buf = M.buf,
         title = window.title,
         title_pos = "center",
@@ -236,22 +236,72 @@ local function snacks_window_options(window, position, maps)
             statusline = " ",
         },
     }
+end
 
-    if position == "float" then
-        return opts
+---@param window CodexIdeChatWindowConfig
+---@param position string
+---@return {win: integer}
+--- Open anchored chat positions as normal Neovim splits for IDE-style side panels.
+local function open_split_window(window, position)
+    local previous_win = vim.api.nvim_get_current_win()
+    local width = resolve_size(window.width, vim.o.columns, 0.3)
+    local height = resolve_size(window.height, vim.o.lines - 4, 0.8)
+
+    if position == "right" then
+        vim.cmd("botright vertical split")
+    elseif position == "top" then
+        vim.cmd("topleft split")
+    elseif position == "bottom" then
+        vim.cmd("botright split")
+    else
+        vim.cmd("topleft vertical split")
+    end
+
+    local win = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_buf(win, M.buf)
+
+    if position == "top" or position == "bottom" then
+        vim.api.nvim_win_set_height(win, height)
+    else
+        vim.api.nvim_win_set_width(win, width)
+    end
+
+    if window.enter == false and vim.api.nvim_win_is_valid(previous_win) then
+        vim.api.nvim_set_current_win(previous_win)
+    end
+
+    return { win = win }
+end
+
+---@param window CodexIdeChatWindowConfig
+---@param position string
+---@param maps CodexIdeChatKeymapsConfig|false
+---@return any
+--- Open the chat surface, using splits for anchored positions and floats only on request.
+local function open_chat_window(window, position, maps)
+    if position ~= "float" then
+        return open_split_window(window, position)
+    end
+
+    local Snacks = snacks()
+    if Snacks then
+        return Snacks.win(snacks_window_options(window, position, maps))
     end
 
     local width = resolve_size(window.width, vim.o.columns, 0.3)
     local height = resolve_size(window.height, vim.o.lines - 4, 0.8)
     local geometry = fallback_geometry(window, width, height)
+    local win = vim.api.nvim_open_win(M.buf, window.enter ~= false, {
+        relative = "editor",
+        row = geometry.row,
+        col = geometry.col,
+        width = geometry.width,
+        height = geometry.height,
+        border = window.border,
+        title = window.title,
+    })
 
-    opts.position = "float"
-    opts.backdrop = false
-    opts.row = geometry.row
-    opts.col = geometry.col
-    opts.width = geometry.width
-    opts.height = geometry.height
-    return opts
+    return { win = win }
 end
 
 ---@param maps CodexIdeChatKeymapsConfig|false
@@ -1027,24 +1077,7 @@ function M.open()
     local position = normalized_position(window.position)
     hl.define(window.style)
 
-    local Snacks = snacks()
-    if Snacks then
-        M.win = Snacks.win(snacks_window_options(window, position, maps))
-    else
-        local width = resolve_size(window.width, vim.o.columns, 0.3)
-        local height = resolve_size(window.height, vim.o.lines - 4, 0.8)
-        local geometry = fallback_geometry(window, width, height)
-        local win = vim.api.nvim_open_win(M.buf, true, {
-            relative = "editor",
-            row = geometry.row,
-            col = geometry.col,
-            width = geometry.width,
-            height = geometry.height,
-            border = window.border,
-            title = window.title,
-        })
-        M.win = { win = win }
-    end
+    M.win = open_chat_window(window, position, maps)
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         apply_window_style(M.win.win, window.style)
