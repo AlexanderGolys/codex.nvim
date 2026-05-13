@@ -961,16 +961,17 @@ function M.read_thread(thread_id, opts, callback)
 
         -- Fetch thread payload, store the current project mapping, and refresh listeners.
         M.client:request("thread/read", { threadId = thread_id, includeTurns = true }, function(request_err, result)
-            if not request_err and result and result.thread then
-                M._upsert_thread(result.thread)
-                local mapped_root = M._thread_project_root(result.thread.id)
+            local thread_obj = result_thread(result)
+            if not request_err and thread_obj then
+                M._upsert_thread(thread_obj)
+                local mapped_root = M._thread_project_root(thread_obj.id)
                 if root ~= "" then
-                    M._set_project_current(root, result.thread.id, nil)
+                    M._set_project_current(root, thread_obj.id, nil)
                     if mapped_root ~= "" and mapped_root ~= root then
-                        M._set_project_current(mapped_root, result.thread.id, nil)
+                        M._set_project_current(mapped_root, thread_obj.id, nil)
                     end
                 else
-                    M._set_project_current(mapped_root, result.thread.id, nil)
+                    M._set_project_current(mapped_root, thread_obj.id, nil)
                 end
                 M._emit()
             end

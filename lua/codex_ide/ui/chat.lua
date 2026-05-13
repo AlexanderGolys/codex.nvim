@@ -11,6 +11,7 @@ local block_inner_padding = 6
 local feed_namespace = vim.api.nvim_create_namespace("codex_ide_chat_feed")
 local input_namespace = vim.api.nvim_create_namespace("codex_ide_chat_input")
 local scroll_chat_viewport
+local move_cursor_to_input
 local boxed_item_types = {
     plan = true,
     reasoning = true,
@@ -47,6 +48,7 @@ local M = {
     input_line = nil,
     bootstrapping = false,
     bootstrap_error = nil,
+    hydrating_thread_id = nil,
 }
 
 ---@return table|nil
@@ -457,14 +459,24 @@ scroll_chat_viewport = function(delta)
         return
     end
 
+    local next_topline = nil
     vim.api.nvim_win_call(M.win.win, function()
         local view = vim.fn.winsaveview()
         local height = vim.api.nvim_win_get_height(M.win.win)
         local input_bottom = select(2, input_box_bounds())
         local max_topline = math.max(input_bottom - height + 1, 1)
         view.topline = math.max(1, math.min(view.topline + delta, max_topline))
+        next_topline = view.topline
         vim.fn.winrestview(view)
     end)
+    move_cursor_to_input()
+    if next_topline then
+        vim.api.nvim_win_call(M.win.win, function()
+            local view = vim.fn.winsaveview()
+            view.topline = next_topline
+            vim.fn.winrestview(view)
+        end)
+    end
     M.last_scroll_top = select(1, visible_line_range(M.win.win))
 end
 
@@ -499,7 +511,7 @@ local function clamp_scroll_to_input()
 end
 
 --- Keep the cursor constrained to the prompt input line during typing modes.
-local function move_cursor_to_input()
+move_cursor_to_input = function()
     if M.cursor_locking then
         return
     end
@@ -768,11 +780,6 @@ local function pad_chrome_lines(lines, highlights)
             lines[line] = pad_line_to_width(lines[line], width)
         end
     end
-
-    local input_start = math.max(#lines - input_box_height + 1, 1)
-    for line = input_start, #lines do
-        lines[line] = pad_line_to_width(lines[line], width)
-    end
 end
 
 ---@param lines string[]
@@ -841,13 +848,7 @@ local apply_input_highlights
 ---@return string
 --- Render the editable prompt text back into the fixed input-box row.
 local function input_box_line(input)
-    local line = (" "):rep(input_left_padding) .. input
-    local width = window_width()
-    if not width then
-        return line
-    end
-
-    return pad_line_to_width(line, width)
+    return (" "):rep(input_left_padding) .. input
 end
 
 ---@param input string
@@ -1142,14 +1143,16 @@ apply_input_highlights = function(input)
     local line_count = vim.api.nvim_buf_line_count(M.buf)
     local start_line = math.max(line_count - input_box_height, 0)
     for line = start_line, line_count - 1 do
-        local text = vim.api.nvim_buf_get_lines(M.buf, line, line + 1, false)[1] or ""
-        vim.api.nvim_buf_add_highlight(
+        vim.api.nvim_buf_set_extmark(
             M.buf,
             input_namespace,
-            hl.groups.chat_input,
             line,
-            window_horizontal_margin,
-            math.max(#text, window_horizontal_margin)
+            0,
+            {
+                hl_group = hl.groups.chat_input,
+                hl_eol = true,
+                end_col = 0,
+            }
         )
     end
 
@@ -1380,6 +1383,28 @@ function M.send(prompt)
     M.submit_input()
 end
 
+---@param project_root string
+--- Load all turns for the selected thread so the chat buffer contains history.
+function M._hydrate_current_thread(project_root)
+    local current = thread.current_thread(project_root)
+    if not current or not current.id or M.hydrating_thread_id == current.id then
+        return
+    end
+
+    M.hydrating_thread_id = current.id
+    thread.read_thread(current.id, { project_root = project_root }, function(err)
+        if M.hydrating_thread_id == current.id then
+            M.hydrating_thread_id = nil
+        end
+        if err then
+            vim.notify(err.message or vim.inspect(err), vim.log.levels.WARN, { title = "codex-ide.nvim" })
+            return
+        end
+
+        M.refresh()
+    end)
+end
+
 --- Open the chat panel for the current project and bootstrap thread if needed.
 function M.open()
     local project_root = project.current_project()
@@ -1400,6 +1425,8 @@ function M.open()
         M.refresh()
         if not current and not M.bootstrapping then
             M._bootstrap_thread(project_root)
+        elseif current then
+            M._hydrate_current_thread(project_root)
         end
         return
     end
@@ -1459,6 +1486,8 @@ function M.open()
 
     if not current and not M.bootstrapping then
         M._bootstrap_thread(project_root)
+    elseif current then
+        M._hydrate_current_thread(project_root)
     end
 end
 
@@ -1489,6 +1518,7 @@ function M._bootstrap_thread(project_root)
         end
 
         M.bootstrap_error = nil
+        M._hydrate_current_thread(project_root)
         M.refresh()
     end)
 end
