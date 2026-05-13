@@ -3,10 +3,9 @@
 
 ## General guidelines
 - After adding new feature describe the new capabilities in README.md
-- After making a change make sure README.md is up to date
 - When making a long term plan, update the roadmap layed down in PLAN.md
 - Do not change AGENTS.md without explicit request to update the guidlines or add some new ones 
-
+- Don't update README.md unless new feature is being added 
 
 
 ## Product Mission
