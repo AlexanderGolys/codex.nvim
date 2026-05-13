@@ -1042,6 +1042,14 @@ local function apply_feed_highlights(lines, highlights)
     end
 end
 
+---@param text string
+---@param preferred integer
+---@return integer
+--- Clamp a buffer column to the current line length before placing highlights.
+local function bounded_col(text, preferred)
+    return math.max(0, math.min(preferred, #text))
+end
+
 ---@param input string
 apply_input_highlights = function(input)
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
@@ -1054,24 +1062,29 @@ apply_input_highlights = function(input)
     local start_line = math.max(line_count - input_box_height, 0)
     for line = start_line, line_count - 1 do
         local text = vim.api.nvim_buf_get_lines(M.buf, line, line + 1, false)[1] or ""
+        local start_col = bounded_col(text, window_horizontal_margin)
+        local end_col = math.max(start_col, #text)
         vim.api.nvim_buf_add_highlight(
             M.buf,
             input_namespace,
             hl.groups.chat_input,
             line,
-            window_horizontal_margin,
-            math.max(#text, window_horizontal_margin)
+            start_col,
+            end_col
         )
     end
 
     if input ~= "" then
+        local text = vim.api.nvim_buf_get_lines(M.buf, start_line + 1, start_line + 2, false)[1] or ""
+        local start_col = bounded_col(text, input_left_padding)
+        local end_col = math.max(start_col, bounded_col(text, input_left_padding + #input))
         vim.api.nvim_buf_add_highlight(
             M.buf,
             input_namespace,
             hl.groups.chat_input_text,
             start_line + 1,
-            input_left_padding,
-            input_left_padding + #input
+            start_col,
+            end_col
         )
         return
     end
@@ -1081,7 +1094,8 @@ apply_input_highlights = function(input)
         return
     end
 
-    vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, input_left_padding, {
+    local text = vim.api.nvim_buf_get_lines(M.buf, start_line + 1, start_line + 2, false)[1] or ""
+    vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, bounded_col(text, input_left_padding), {
         virt_text = { { placeholder, hl.groups.chat_input_placeholder } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
