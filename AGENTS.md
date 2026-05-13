@@ -1,5 +1,14 @@
 # Repository Guidelines
 
+
+## General guidelines
+- After adding new feature describe the new capabilities in README.md
+- After making a change make sure README.md is up to date
+- When making a long term plan, update the roadmap layed down in PLAN.md
+- Do not change AGENTS.md without explicit request to update the guidlines or add some new ones 
+
+
+
 ## Product Mission
 
 This repository is for a new standalone Neovim Codex IDE client.
@@ -26,7 +35,6 @@ This repository has a different mission:
   - thread/history management
   - file/selection/context attachment
   - review/diff entry points
-  - approval-related surfaces<F13>'\<F13>'
 - Chat quality matters, but chat polish is not the first milestone.
 - Preserve Codex product identity instead of inventing a mostly unrelated agent workflow system.
 
@@ -70,10 +78,12 @@ Do not let dependencies define the product model for:
 - Design so the chat surface can evolve later without forcing a rewrite of the rest of the client.
 - Keep user-facing defaults, including chat keymaps and chat window geometry/style, in `codex_ide.config` so UI modules consume configured behavior instead of hardcoding shortcuts, layout, or highlights.
 - Keep plugin highlight group names and definitions centralized in `codex_ide.highlights`; UI modules should consume the exported groups instead of hardcoding highlight names.
-- Keep the current chat surface simple but usable: ensure a selected thread before opening the chat window, tolerate backend thread bootstrap payload variants (`thread`, `threadId`, `thread_id`, `result`/`data`/`payload` wrappers, and direct thread objects), report the backend response shape if bootstrap cannot derive a thread id, render history from oldest to newest, separate turns with unlabeled user-message blocks, leave normal Codex text unboxed and unlabeled, box non-text activity items with a one-cell feed inset that does not alter the input composer, split multiline backend strings into real buffer lines before refresh, keep the chat-local Neovim statusline blank and colored like the input box, show basic status metadata (model/cwd/context size) only through configurable in-chat placement, bottom-align short histories above the padded input box, anchor the input box to the bottom of the chat window, snap scrolling back to bottom once the full input box is visible, and rely on Neovim window wrapping for readable long messages.
+- Treat `clodex.nvim` as a separate unrelated plugin. Do not copy, reference, or reuse Clodex terminal/session/winbar/title behavior in Codex chat; add Codex chat chrome such as titles or winbars only when it is explicitly requested for this project.
+
 
 ## Style Guidelines
-
+- keep strong type system, avoid using the bare "tables" type
+- to every newly written function add an explanation of what it's doing and what's its intended usecase above the declaration
 - Use 4-space indentation.
 - Prefer short functions with early returns.
 - Use trailing commas in multiline tables.

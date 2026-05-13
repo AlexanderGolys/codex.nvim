@@ -10,8 +10,12 @@ local highlights = require("codex_ide.highlights")
 ---@field notify boolean
 ---@field thread_list_limit integer
 ---@field project CodexIdeProjectConfig
+---@field integrations CodexIdeIntegrationsConfig
 ---@field chat_window CodexIdeChatWindowConfig
 ---@field keymaps CodexIdeKeymapsConfig|false
+
+---@class CodexIdeIntegrationsConfig
+---@field lualine boolean
 
 ---@class CodexIdeProjectConfig
 ---@field resolver? fun(bufnr: integer|nil): string|nil
@@ -22,7 +26,6 @@ local highlights = require("codex_ide.highlights")
 ---@field width number
 ---@field height number
 ---@field border string
----@field title string
 ---@field enter boolean
 ---@field input_placeholder string
 ---@field status CodexIdeChatStatusConfig|false
@@ -69,12 +72,14 @@ M.defaults = {
             ".git",
         },
     },
+    integrations = {
+        lualine = false,
+    },
     chat_window = {
         position = "left",
         width = 0.3,
         height = 1.0,
         border = "single",
-        title = " Codex IDE ",
         enter = true,
         input_placeholder = "Message Codex",
         status = {

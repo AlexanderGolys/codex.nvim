@@ -9,10 +9,13 @@ M.client = nil
 --- Initialize configuration, transport client, and all command bindings once.
 ---@param options? CodexIdeConfig
 function M.setup(options)
-    config.setup(options)
+    local current_config = config.setup(options)
     M.client = M.client or Client.new()
     require("codex_ide.thread").setup(M.client)
     require("codex_ide.commands").setup(M)
+    if current_config.integrations.lualine then
+        require("codex_ide.integrations.lualine").apply()
+    end
 end
 
 --- Access the lazily-created Codex client.
@@ -49,6 +52,11 @@ end
 --- Access chat UI module.
 function M.chat()
     return require("codex_ide.ui.chat")
+end
+
+--- Access lualine integration helpers.
+function M.lualine()
+    return require("codex_ide.integrations.lualine")
 end
 
 return M

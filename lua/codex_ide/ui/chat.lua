@@ -5,6 +5,7 @@ local project = require("codex_ide.project")
 
 local input_left_padding = 4
 local input_box_height = 3
+local window_horizontal_margin = 1
 local block_left_padding = 4
 local block_inner_padding = 6
 local feed_namespace = vim.api.nvim_create_namespace("codex_ide_chat_feed")
@@ -37,6 +38,11 @@ local M = {
     cursor_locking = false,
     scroll_locking = false,
     scroll_autocmd = nil,
+    edit_autocmd = nil,
+    last_scroll_top = nil,
+    rendering = false,
+    protected_lines = nil,
+    input_line = nil,
     bootstrapping = false,
     bootstrap_error = nil,
 }
@@ -140,7 +146,10 @@ local function apply_chat_window_options(win)
     vim.wo[win].virtualedit = "onemore"
     vim.wo[win].number = false
     vim.wo[win].relativenumber = false
+    vim.wo[win].foldcolumn = "0"
+    vim.wo[win].statuscolumn = ""
     vim.wo[win].statusline = " "
+    vim.wo[win].winbar = " "
 end
 
 ---@return CodexIdeChatKeymapsConfig|false
@@ -222,8 +231,6 @@ end
 local function snacks_window_options(window, position, maps)
     return {
         buf = M.buf,
-        title = window.title,
-        title_pos = "center",
         position = position,
         width = window.width,
         height = window.height,
@@ -237,7 +244,10 @@ local function snacks_window_options(window, position, maps)
             virtualedit = "onemore",
             number = false,
             relativenumber = false,
+            foldcolumn = "0",
+            statuscolumn = "",
             statusline = " ",
+            winbar = " ",
         },
     }
 end
@@ -302,7 +312,6 @@ local function open_chat_window(window, position, maps)
         width = geometry.width,
         height = geometry.height,
         border = window.border,
-        title = window.title,
     })
 
     return { win = win }
@@ -375,14 +384,6 @@ local function input_box_bounds()
     return math.max(line_count - input_box_height + 1, 1), line_count
 end
 
----@param input_bottom integer
----@param height integer
----@return integer
---- Return the latest topline that still keeps the input box anchored at the bottom.
-local function bottom_locked_topline(input_bottom, height)
-    return math.max(input_bottom - height + 1, 1)
-end
-
 ---@param win integer
 ---@param input_line integer
 ---@param input_bottom integer
@@ -395,7 +396,7 @@ local function anchor_input_box_bottom(win, input_line, input_bottom)
     end)
 end
 
---- Keep the viewport bottom-anchored once the full input box is visible.
+--- Keep downward scrolling from moving past the fully visible input box.
 local function clamp_scroll_to_input()
     if M.scroll_locking then
         return
@@ -408,11 +409,20 @@ local function clamp_scroll_to_input()
     M.scroll_locking = true
     local win = M.win.win
     local top, bottom = visible_line_range(win)
-    local input_top, input_bottom = input_box_bounds()
-    local target_top = bottom_locked_topline(input_bottom, vim.api.nvim_win_get_height(win))
-    if top > target_top or (input_top >= top and input_bottom <= bottom) then
-        anchor_input_box_bottom(win, math.max(input_bottom - 1, 1), input_bottom)
+    local input_bottom = select(2, input_box_bounds())
+    local previous_top = M.last_scroll_top
+
+    if previous_top and top < previous_top then
+        M.last_scroll_top = top
+        M.scroll_locking = false
+        return
     end
+
+    if previous_top and top > previous_top and bottom >= input_bottom then
+        anchor_input_box_bottom(win, math.max(input_bottom - 1, 1), input_bottom)
+        top = visible_line_range(win)
+    end
+    M.last_scroll_top = top
     M.scroll_locking = false
 end
 
@@ -459,10 +469,31 @@ local function current_input()
     local padding = (" "):rep(input_left_padding)
 
     if vim.startswith(line, padding) then
-        return line:sub(#padding + 1)
+        return (line:sub(#padding + 1):gsub("%s+$", ""))
     end
 
-    return line
+    return (line:gsub("%s+$", ""))
+end
+
+---@param line integer|nil
+---@return string|nil
+--- Read prompt text from a specific rendered input line.
+local function input_at_line(line)
+    if not line or not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
+        return nil
+    end
+
+    local text = vim.api.nvim_buf_get_lines(M.buf, line - 1, line, false)[1]
+    if not text then
+        return nil
+    end
+
+    local padding = (" "):rep(input_left_padding)
+    if vim.startswith(text, padding) then
+        return (text:sub(#padding + 1):gsub("%s+$", ""))
+    end
+
+    return (text:gsub("%s+$", ""))
 end
 
 ---@return integer|nil
@@ -472,6 +503,30 @@ local function window_height()
     end
 
     return vim.api.nvim_win_get_height(M.win.win)
+end
+
+---@return integer|nil
+--- Return the current chat window width when the chat window is visible.
+local function window_width()
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        return nil
+    end
+
+    return vim.api.nvim_win_get_width(M.win.win)
+end
+
+---@param line string
+---@param width integer
+---@return string
+--- Pad a rendered chrome line so highlighted rows keep a right-side margin.
+local function pad_line_to_width(line, width)
+    local target_width = math.max(width - window_horizontal_margin, 0)
+    local display_width = vim.fn.strdisplaywidth(line)
+    if display_width >= target_width then
+        return line
+    end
+
+    return line .. (" "):rep(target_width - display_width)
 end
 
 ---@return "chat_footer"|false
@@ -556,6 +611,15 @@ local function insert_top_padding(lines, highlights)
 end
 
 ---@param lines string[]
+--- Give feed text a one-cell inset from the chat window edge.
+local function apply_feed_text_margin(lines)
+    local margin = (" "):rep(window_horizontal_margin)
+    for index, line in ipairs(lines) do
+        lines[index] = margin .. line
+    end
+end
+
+---@param lines string[]
 ---@param highlights table<integer, string|nil>
 local function append_bottom_input(lines, highlights)
     local height = window_height()
@@ -571,6 +635,27 @@ local function append_bottom_input(lines, highlights)
     table.insert(lines, "")
     table.insert(lines, (" "):rep(input_left_padding))
     table.insert(lines, "")
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+--- Pad highlighted feed and input rows so their backgrounds stop before the right edge.
+local function pad_chrome_lines(lines, highlights)
+    local width = window_width()
+    if not width then
+        return
+    end
+
+    for line in pairs(highlights) do
+        if line <= #lines then
+            lines[line] = pad_line_to_width(lines[line], width)
+        end
+    end
+
+    local input_start = math.max(#lines - input_box_height + 1, 1)
+    for line = input_start, #lines do
+        lines[line] = pad_line_to_width(lines[line], width)
+    end
 end
 
 ---@param lines string[]
@@ -603,6 +688,43 @@ local function sanitize_buffer_lines(lines, highlights)
     end
 
     return sanitized_lines, sanitized_highlights
+end
+
+---@param lines string[]
+--- Remember the last protected chat render so history edits can be reverted.
+local function remember_protected_render(lines)
+    M.protected_lines = vim.deepcopy(lines)
+    M.input_line = math.max(#lines - 1, 1)
+end
+
+---@return boolean
+--- Check whether anything outside the prompt text line changed.
+local function protected_region_changed()
+    if not M.protected_lines or not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
+        return false
+    end
+
+    local current = vim.api.nvim_buf_get_lines(M.buf, 0, -1, false)
+    if #current ~= #M.protected_lines then
+        return true
+    end
+
+    for index, line in ipairs(M.protected_lines) do
+        if index ~= M.input_line and current[index] ~= line then
+            return true
+        end
+    end
+
+    return false
+end
+
+--- Restore protected chat content when edits touch anything outside the input line.
+local function restore_protected_regions()
+    if M.rendering or not protected_region_changed() then
+        return
+    end
+
+    M.refresh(input_at_line(M.input_line) or current_input())
 end
 
 ---@param value any
@@ -836,9 +958,14 @@ local function apply_feed_highlights(lines, highlights)
     vim.api.nvim_buf_clear_namespace(M.buf, feed_namespace, 0, -1)
     for line, highlight in pairs(highlights) do
         if highlight and line <= #lines then
-            vim.api.nvim_buf_set_extmark(M.buf, feed_namespace, line - 1, 0, {
-                line_hl_group = highlight,
-            })
+            vim.api.nvim_buf_add_highlight(
+                M.buf,
+                feed_namespace,
+                highlight,
+                line - 1,
+                window_horizontal_margin,
+                math.max(#lines[line], window_horizontal_margin)
+            )
         end
     end
 end
@@ -854,9 +981,15 @@ local function apply_input_highlights(input)
     local line_count = vim.api.nvim_buf_line_count(M.buf)
     local start_line = math.max(line_count - input_box_height, 0)
     for line = start_line, line_count - 1 do
-        vim.api.nvim_buf_set_extmark(M.buf, input_namespace, line, 0, {
-            line_hl_group = hl.groups.chat_input,
-        })
+        local text = vim.api.nvim_buf_get_lines(M.buf, line, line + 1, false)[1] or ""
+        vim.api.nvim_buf_add_highlight(
+            M.buf,
+            input_namespace,
+            hl.groups.chat_input,
+            line,
+            window_horizontal_margin,
+            math.max(#text, window_horizontal_margin)
+        )
     end
 
     if input ~= "" then
@@ -956,27 +1089,33 @@ function M.render_lines()
         }
     end
 
+    apply_feed_text_margin(lines)
     append_bottom_input(lines, highlights)
     M.line_highlights = highlights
 
     return lines
 end
 
+---@param input_override? string
 --- Rebuild the chat buffer and reposition cursor/input highlights.
-function M.refresh()
+function M.refresh(input_override)
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
         return
     end
 
-    local input = current_input()
+    local input = input_override or current_input()
     local lines = M.render_lines()
     lines[math.max(#lines - 1, 1)] = (" "):rep(input_left_padding) .. input
     lines, M.line_highlights = sanitize_buffer_lines(lines, M.line_highlights)
+    pad_chrome_lines(lines, M.line_highlights)
 
+    M.rendering = true
     vim.bo[M.buf].modifiable = true
     vim.api.nvim_buf_set_lines(M.buf, 0, -1, false, lines)
+    remember_protected_render(lines)
     apply_feed_highlights(lines, M.line_highlights)
     apply_input_highlights(input)
+    M.rendering = false
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         apply_chat_window_options(M.win.win)
@@ -991,6 +1130,13 @@ function M.close()
         pcall(vim.api.nvim_del_autocmd, M.scroll_autocmd)
         M.scroll_autocmd = nil
     end
+    if M.edit_autocmd then
+        pcall(vim.api.nvim_del_autocmd, M.edit_autocmd)
+        M.edit_autocmd = nil
+    end
+    M.last_scroll_top = nil
+    M.protected_lines = nil
+    M.input_line = nil
 
     if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
         M.win = nil
@@ -1083,7 +1229,8 @@ function M.open()
     M.buf = vim.api.nvim_create_buf(false, true)
     vim.bo[M.buf].buftype = "nofile"
     vim.bo[M.buf].bufhidden = "hide"
-    vim.bo[M.buf].filetype = "markdown"
+    vim.bo[M.buf].filetype = "codex_ide_chat"
+    vim.bo[M.buf].syntax = "markdown"
     vim.bo[M.buf].modifiable = true
 
     local maps = chat_keymaps()
@@ -1109,6 +1256,11 @@ function M.open()
         M.scroll_autocmd = vim.api.nvim_create_autocmd("WinScrolled", {
             -- Snap the chat viewport back when scrolling exposes the full input box.
             callback = clamp_scroll_to_input,
+        })
+        M.edit_autocmd = vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+            buffer = M.buf,
+            -- Revert edits outside the prompt input line.
+            callback = restore_protected_regions,
         })
     end
 
