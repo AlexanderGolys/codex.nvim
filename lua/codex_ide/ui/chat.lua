@@ -467,17 +467,12 @@ local function clamp_scroll_to_input()
 end
 
 --- Keep the cursor constrained to the prompt input line during typing modes.
-local function clamp_cursor_to_input()
+local function move_cursor_to_input()
     if M.cursor_locking then
         return
     end
 
     if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
-        return
-    end
-
-    local mode = vim.api.nvim_get_mode().mode
-    if mode ~= "i" and mode ~= "ic" and mode ~= "ix" then
         return
     end
 
@@ -496,6 +491,35 @@ local function clamp_cursor_to_input()
     M.cursor_locking = true
     vim.api.nvim_win_set_cursor(M.win.win, { clamped_line, clamped_col })
     M.cursor_locking = false
+end
+
+--- Keep the cursor constrained to the prompt input line during typing modes.
+local function clamp_cursor_to_input()
+    local mode = vim.api.nvim_get_mode().mode
+    if mode ~= "i" and mode ~= "ic" and mode ~= "ix" then
+        return
+    end
+
+    move_cursor_to_input()
+end
+
+--- Focus the chat composer and enter insert mode when the chat window is active.
+local function enter_input_mode()
+    if not M.win or not M.win.win or vim.api.nvim_get_current_win() ~= M.win.win then
+        return
+    end
+
+    vim.schedule(function()
+        if not M.win or not M.win.win or vim.api.nvim_get_current_win() ~= M.win.win then
+            return
+        end
+
+        move_cursor_to_input()
+        local mode = vim.api.nvim_get_mode().mode
+        if mode ~= "i" and mode ~= "ic" and mode ~= "ix" then
+            vim.cmd("startinsert")
+        end
+    end)
 end
 
 ---@return string
@@ -1370,6 +1394,11 @@ function M.open()
             buffer = M.buf,
             -- Teleport insert-mode entry and movement back into the input box.
             callback = clamp_cursor_to_input,
+        })
+        vim.api.nvim_create_autocmd("WinEnter", {
+            buffer = M.buf,
+            -- Return focus directly to the composer when re-entering chat.
+            callback = enter_input_mode,
         })
 
         if M.scroll_autocmd then
