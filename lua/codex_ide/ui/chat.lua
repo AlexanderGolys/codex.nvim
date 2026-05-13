@@ -38,6 +38,7 @@ local M = {
     cursor_locking = false,
     scroll_locking = false,
     scroll_autocmd = nil,
+    resize_autocmd = nil,
     edit_autocmd = nil,
     last_scroll_top = nil,
     rendering = false,
@@ -108,6 +109,37 @@ local function fallback_geometry(window, width, height)
     end
 
     return { row = 1, col = 0, width = width, height = height }
+end
+
+---@param win integer
+---@param window CodexIdeChatWindowConfig
+---@param position string
+--- Reapply configured chat dimensions after editor or chat-window size changes.
+local function apply_window_geometry(win, window, position)
+    if not vim.api.nvim_win_is_valid(win) then
+        return
+    end
+
+    local width = resolve_size(window.width, vim.o.columns, 0.3)
+    local height = resolve_size(window.height, vim.o.lines - 4, 0.8)
+    if position == "float" then
+        local geometry = fallback_geometry(window, width, height)
+        vim.api.nvim_win_set_config(win, {
+            relative = "editor",
+            row = geometry.row,
+            col = geometry.col,
+            width = geometry.width,
+            height = geometry.height,
+        })
+        return
+    end
+
+    if position == "top" or position == "bottom" then
+        vim.api.nvim_win_set_height(win, height)
+        return
+    end
+
+    vim.api.nvim_win_set_width(win, width)
 end
 
 ---@param win integer
@@ -260,8 +292,6 @@ end
 --- Open anchored chat positions as normal Neovim splits for IDE-style side panels.
 local function open_split_window(window, position)
     local previous_win = vim.api.nvim_get_current_win()
-    local width = resolve_size(window.width, vim.o.columns, 0.3)
-    local height = resolve_size(window.height, vim.o.lines - 4, 0.8)
 
     if position == "right" then
         vim.cmd("botright vertical split")
@@ -276,11 +306,7 @@ local function open_split_window(window, position)
     local win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(win, M.buf)
 
-    if position == "top" or position == "bottom" then
-        vim.api.nvim_win_set_height(win, height)
-    else
-        vim.api.nvim_win_set_width(win, width)
-    end
+    apply_window_geometry(win, window, position)
 
     if window.enter == false and vim.api.nvim_win_is_valid(previous_win) then
         vim.api.nvim_set_current_win(previous_win)
@@ -317,6 +343,18 @@ local function open_chat_window(window, position, maps)
     })
 
     return { win = win }
+end
+
+--- Reapply chat geometry and buffer rendering after the editor grid changes size.
+local function resize_chat_window()
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        return
+    end
+
+    local window = config.get().chat_window
+    local position = normalized_position(window.position)
+    apply_window_geometry(M.win.win, window, position)
+    M.refresh()
 end
 
 ---@param maps CodexIdeChatKeymapsConfig|false
@@ -1155,6 +1193,10 @@ function M.close()
         pcall(vim.api.nvim_del_autocmd, M.edit_autocmd)
         M.edit_autocmd = nil
     end
+    if M.resize_autocmd then
+        pcall(vim.api.nvim_del_autocmd, M.resize_autocmd)
+        M.resize_autocmd = nil
+    end
     M.last_scroll_top = nil
     M.protected_lines = nil
     M.input_line = nil
@@ -1239,6 +1281,9 @@ function M.open()
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         vim.api.nvim_set_current_win(M.win.win)
+        local window = config.get().chat_window
+        local position = normalized_position(window.position)
+        apply_window_geometry(M.win.win, window, position)
         apply_chat_window_options(M.win.win)
         M.refresh()
         if not current and not M.bootstrapping then
@@ -1277,6 +1322,13 @@ function M.open()
         M.scroll_autocmd = vim.api.nvim_create_autocmd("WinScrolled", {
             -- Snap the chat viewport back when scrolling exposes the full input box.
             callback = clamp_scroll_to_input,
+        })
+        if M.resize_autocmd then
+            pcall(vim.api.nvim_del_autocmd, M.resize_autocmd)
+        end
+        M.resize_autocmd = vim.api.nvim_create_autocmd("VimResized", {
+            -- Keep fractional chat dimensions aligned with the resized editor grid.
+            callback = resize_chat_window,
         })
         M.edit_autocmd = vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
             buffer = M.buf,
