@@ -10,6 +10,7 @@ local block_left_padding = 4
 local block_inner_padding = 6
 local feed_namespace = vim.api.nvim_create_namespace("codex_ide_chat_feed")
 local input_namespace = vim.api.nvim_create_namespace("codex_ide_chat_input")
+local scroll_chat_viewport
 local boxed_item_types = {
     plan = true,
     reasoning = true,
@@ -389,6 +390,19 @@ local function apply_buffer_keymaps(maps)
             interrupt()
         end, { buffer = M.buf, nowait = true })
     end
+
+    vim.keymap.set({ "i", "n" }, "<ScrollWheelUp>", function()
+        scroll_chat_viewport(-3)
+    end, { buffer = M.buf, nowait = true })
+    vim.keymap.set({ "i", "n" }, "<ScrollWheelDown>", function()
+        scroll_chat_viewport(3)
+    end, { buffer = M.buf, nowait = true })
+    vim.keymap.set("i", "<C-y>", function()
+        scroll_chat_viewport(-1)
+    end, { buffer = M.buf, nowait = true })
+    vim.keymap.set("i", "<C-e>", function()
+        scroll_chat_viewport(1)
+    end, { buffer = M.buf, nowait = true })
 end
 
 ---@return {line:integer,min_col:integer,max_col:integer}|nil
@@ -434,6 +448,24 @@ local function anchor_input_box_bottom(win, input_line, input_bottom)
         vim.cmd("normal! zb")
         vim.api.nvim_win_set_cursor(win, { input_line, input_left_padding })
     end)
+end
+
+---@param delta integer
+--- Scroll chat history without moving the insert cursor out of the composer.
+scroll_chat_viewport = function(delta)
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        return
+    end
+
+    vim.api.nvim_win_call(M.win.win, function()
+        local view = vim.fn.winsaveview()
+        local height = vim.api.nvim_win_get_height(M.win.win)
+        local input_bottom = select(2, input_box_bounds())
+        local max_topline = math.max(input_bottom - height + 1, 1)
+        view.topline = math.max(1, math.min(view.topline + delta, max_topline))
+        vim.fn.winrestview(view)
+    end)
+    M.last_scroll_top = select(1, visible_line_range(M.win.win))
 end
 
 --- Keep downward scrolling from moving past the fully visible input box.
@@ -1157,8 +1189,8 @@ local function format_item(item, lines, highlights)
             highlights,
             nil,
             user_message_lines(item),
-            hl.groups.chat_user_message,
-            hl.groups.chat_user_message_title
+            nil,
+            nil
         )
         return
     end
@@ -1166,7 +1198,7 @@ local function format_item(item, lines, highlights)
     if item.type == "agentMessage" then
         local agent_lines = vim.split(item.text or "", "\n", { plain = true })
         for _, line in ipairs(agent_lines) do
-            push_line(lines, highlights, line)
+            push_line(lines, highlights, line, hl.groups.chat_item_muted)
         end
         return
     end
