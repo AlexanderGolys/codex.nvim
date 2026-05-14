@@ -154,6 +154,8 @@ Alternatively, set `integrations.lualine = true` in `codex_ide.setup(...)` when 
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults. `keymaps.toggle_chat` is registered in normal, insert, and terminal mode so the same mapping can toggle chat from editor and terminal contexts.
 
+Use `:CodexDebug` to open a read-only debug panel for the current Neovim-side Codex state. The panel shows transport status, detected project root, selected thread and turn ids, chat window state, model and token metadata when known, plus raw stored thread, turn, item, diff, warning, and error maps. Press `r` inside the panel to refresh the snapshot, or `q` to close it.
+
 Project detection defaults to: current buffer LSP root, then git root, then configured `project.root_markers`, then process `cwd` as a final fallback. Thread context is project-scoped, so one Neovim instance can keep separate active Codex threads for multiple projects at once.
 Thread project-root normalization is now resolved through an internal helper in `codex_ide.thread`, so chat open and thread setup remain stable even if external module state mutates exported function fields at runtime.
 Opening chat creates the UI immediately, then ensures a selected thread in the background: it reuses the current project thread when present, otherwise resumes the newest matching project thread, falls back to a global thread when no project root is available, and creates a new thread only when none of those exist. While bootstrap is pending, the chat window shows a preparing state and blocks sending; if bootstrap fails, the window stays open with the thread/list or thread/start error visible.

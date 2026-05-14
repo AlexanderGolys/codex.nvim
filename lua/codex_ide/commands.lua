@@ -85,6 +85,11 @@ function M.setup(root)
         vim.notify(vim.inspect(root.status()), vim.log.levels.INFO, { title = "codex-ide.nvim" })
     end, { desc = "Show Codex app-server client status" })
 
+    -- Open a state snapshot panel for debugging app/client/chat state.
+    vim.api.nvim_create_user_command("CodexDebug", function()
+        root.debug().open(root)
+    end, { desc = "Open the Codex IDE debug state panel" })
+
     -- Open the chat panel.
     vim.api.nvim_create_user_command("CodexChat", function()
         root.chat().open()
