@@ -6,8 +6,10 @@ local project = require("codex_ide.project")
 local input_left_padding = 4
 local input_box_height = 3
 local window_horizontal_margin = 1
-local block_left_padding = 4
-local block_inner_padding = 6
+local markdown_block_left_padding = 2
+local markdown_block_inner_padding = 2
+local user_block_left_padding = 4
+local user_block_inner_padding = 6
 local feed_namespace = vim.api.nvim_create_namespace("codex_ide_chat_feed")
 local input_namespace = vim.api.nvim_create_namespace("codex_ide_chat_input")
 local scroll_chat_viewport
@@ -417,11 +419,39 @@ local function input_line_bounds()
     local line_count = vim.api.nvim_buf_line_count(M.buf)
     local line = math.max(line_count - 1, 1)
     local text = vim.api.nvim_buf_get_lines(M.buf, line - 1, line, false)[1] or ""
+    local input = text:gsub("%s+$", "")
+    local padding = (" "):rep(input_left_padding)
+    if vim.startswith(input, padding) then
+        input = input:sub(#padding + 1)
+    end
+
     return {
         line = line,
         min_col = input_left_padding,
-        max_col = math.max(input_left_padding + #text, input_left_padding),
+        max_col = math.max(input_left_padding + #input, input_left_padding),
     }
+end
+
+---@param win integer
+---@return boolean
+--- Check that the cached chat window still displays the chat buffer.
+local function chat_window_shows_buffer(win)
+    return M.buf ~= nil and vim.api.nvim_buf_is_valid(M.buf) and vim.api.nvim_win_get_buf(win) == M.buf
+end
+
+---@param win integer
+---@param input string
+---@param rendered_line_count integer
+--- Move the cursor to the rendered composer line after resize/render races settle.
+local function place_cursor_on_input_line(win, input, rendered_line_count)
+    if not chat_window_shows_buffer(win) then
+        return
+    end
+
+    local line_count = vim.api.nvim_buf_line_count(M.buf)
+    local target_line = math.max(1, math.min(rendered_line_count - 1, line_count))
+    local target_col = input_left_padding + #input
+    pcall(vim.api.nvim_win_set_cursor, win, { target_line, target_col })
 end
 
 ---@param win integer
@@ -492,6 +522,11 @@ local function clamp_scroll_to_input()
 
     M.scroll_locking = true
     local win = M.win.win
+    if not chat_window_shows_buffer(win) then
+        M.scroll_locking = false
+        return
+    end
+
     local top, bottom = visible_line_range(win)
     local input_bottom = select(2, input_box_bounds())
     local previous_top = M.last_scroll_top
@@ -517,6 +552,9 @@ move_cursor_to_input = function()
     end
 
     if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        return
+    end
+    if not chat_window_shows_buffer(M.win.win) then
         return
     end
 
@@ -761,9 +799,9 @@ local function append_bottom_input(lines, highlights)
         table.insert(lines, "")
     end
 
-    table.insert(lines, "")
+    table.insert(lines, (" "):rep(window_width() or 0))
     table.insert(lines, (" "):rep(input_left_padding))
-    table.insert(lines, "")
+    table.insert(lines, (" "):rep(window_width() or 0))
 end
 
 ---@param lines string[]
@@ -848,7 +886,18 @@ local apply_input_highlights
 ---@return string
 --- Render the editable prompt text back into the fixed input-box row.
 local function input_box_line(input)
-    return (" "):rep(input_left_padding) .. input
+    local text = (" "):rep(input_left_padding) .. input
+    local width = window_width()
+    if not width then
+        return text
+    end
+
+    local display_width = vim.fn.strdisplaywidth(text)
+    if display_width >= width then
+        return text
+    end
+
+    return text .. (" "):rep(width - display_width)
 end
 
 ---@param input string
@@ -1096,10 +1145,22 @@ end
 ---@param highlight string
 ---@param title_highlight? string
 ---@param content_highlight? string
-local function push_box(lines, highlights, title, content, highlight, title_highlight, content_highlight)
-    local left = (" "):rep(block_left_padding)
-    local inner = (" "):rep(block_inner_padding)
-
+---@param left_padding integer
+---@param inner_padding integer
+--- Append a highlighted block while preserving the caller's Markdown/plain-text padding choice.
+local function push_box_with_padding(
+    lines,
+    highlights,
+    title,
+    content,
+    highlight,
+    title_highlight,
+    content_highlight,
+    left_padding,
+    inner_padding
+)
+    local left = (" "):rep(left_padding)
+    local inner = (" "):rep(inner_padding)
     push_line(lines, highlights, left, highlight)
     if title and title ~= "" then
         push_line(lines, highlights, ("%s%s"):format(left, title), title_highlight or highlight)
@@ -1112,6 +1173,46 @@ end
 
 ---@param lines string[]
 ---@param highlights table<integer, string|nil>
+---@param title string|nil
+---@param content string[]
+---@param highlight string
+---@param title_highlight? string
+---@param content_highlight? string
+--- Append a boxed item whose content still participates in Markdown rendering.
+local function push_markdown_box(lines, highlights, title, content, highlight, title_highlight, content_highlight)
+    push_box_with_padding(
+        lines,
+        highlights,
+        title,
+        content,
+        highlight,
+        title_highlight,
+        content_highlight,
+        markdown_block_left_padding,
+        markdown_block_inner_padding
+    )
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
+---@param content string[]
+--- Append a user message as plain text by using Markdown's indented-code region.
+local function push_plain_user_box(lines, highlights, content)
+    push_box_with_padding(
+        lines,
+        highlights,
+        nil,
+        content,
+        hl.groups.chat_user_message,
+        hl.groups.chat_user_message_title,
+        nil,
+        user_block_left_padding,
+        user_block_inner_padding
+    )
+end
+
+---@param lines string[]
+---@param highlights table<integer, string|nil>
 local function apply_feed_highlights(lines, highlights)
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
         return
@@ -1120,13 +1221,16 @@ local function apply_feed_highlights(lines, highlights)
     vim.api.nvim_buf_clear_namespace(M.buf, feed_namespace, 0, -1)
     for line, highlight in pairs(highlights) do
         if highlight and line <= #lines then
-            vim.api.nvim_buf_add_highlight(
+            vim.api.nvim_buf_set_extmark(
                 M.buf,
                 feed_namespace,
-                highlight,
                 line - 1,
                 window_horizontal_margin,
-                math.max(#lines[line], window_horizontal_margin)
+                {
+                    hl_group = highlight,
+                    hl_eol = true,
+                    end_col = math.max(#lines[line], window_horizontal_margin),
+                }
             )
         end
     end
@@ -1143,6 +1247,7 @@ apply_input_highlights = function(input)
     local line_count = vim.api.nvim_buf_line_count(M.buf)
     local start_line = math.max(line_count - input_box_height, 0)
     for line = start_line, line_count - 1 do
+        local text = vim.api.nvim_buf_get_lines(M.buf, line, line + 1, false)[1] or ""
         vim.api.nvim_buf_set_extmark(
             M.buf,
             input_namespace,
@@ -1151,20 +1256,16 @@ apply_input_highlights = function(input)
             {
                 hl_group = hl.groups.chat_input,
                 hl_eol = true,
-                end_col = 0,
+                end_col = math.max(#text, 0),
             }
         )
     end
 
     if input ~= "" then
-        vim.api.nvim_buf_add_highlight(
-            M.buf,
-            input_namespace,
-            hl.groups.chat_input_text,
-            start_line + 1,
-            input_left_padding,
-            input_left_padding + #input
-        )
+        vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, input_left_padding, {
+            hl_group = hl.groups.chat_input_text,
+            end_col = input_left_padding + #input,
+        })
         return
     end
 
@@ -1187,14 +1288,7 @@ end
 ---@param highlights table<integer, string|nil>
 local function format_item(item, lines, highlights)
     if item.type == "userMessage" then
-        push_box(
-            lines,
-            highlights,
-            nil,
-            user_message_lines(item),
-            hl.groups.chat_user_message,
-            hl.groups.chat_user_message_title
-        )
+        push_plain_user_box(lines, highlights, user_message_lines(item))
         return
     end
 
@@ -1207,7 +1301,7 @@ local function format_item(item, lines, highlights)
     end
 
     local content_highlight = boxed_item_types[item.type] and hl.groups.chat_item or hl.groups.chat_item_muted
-    push_box(
+    push_markdown_box(
         lines,
         highlights,
         item_title(item),
@@ -1279,7 +1373,7 @@ function M.refresh(input_override)
 
     local input = input_override or current_input()
     local lines = M.render_lines()
-    lines[math.max(#lines - 1, 1)] = (" "):rep(input_left_padding) .. input
+    lines[math.max(#lines - 1, 1)] = input_box_line(input)
     lines, M.line_highlights = sanitize_buffer_lines(lines, M.line_highlights)
     pad_chrome_lines(lines, M.line_highlights)
 
@@ -1293,7 +1387,7 @@ function M.refresh(input_override)
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
         apply_chat_window_options(M.win.win)
-        vim.api.nvim_win_set_cursor(M.win.win, { math.max(#lines - 1, 1), input_left_padding + #input })
+        place_cursor_on_input_line(M.win.win, input, #lines)
         clamp_scroll_to_input()
     end
 end
@@ -1339,7 +1433,7 @@ function M.submit_input()
     end
 
     local last_line = vim.api.nvim_buf_line_count(M.buf)
-    vim.api.nvim_buf_set_lines(M.buf, last_line - 2, last_line - 1, false, { (" "):rep(input_left_padding) })
+    vim.api.nvim_buf_set_lines(M.buf, last_line - 2, last_line - 1, false, { input_box_line("") })
     M.send(input)
     M.refresh()
 end
