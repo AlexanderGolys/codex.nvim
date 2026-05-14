@@ -1122,23 +1122,6 @@ local function boxed_item_lines(item)
 end
 
 ---@param lines string[]
----@return string[]
-local function compact_lines(lines)
-    local compacted = {}
-    for _, line in ipairs(lines) do
-        if line ~= "" then
-            table.insert(compacted, line)
-        end
-    end
-
-    if #compacted == 0 then
-        return { "" }
-    end
-
-    return compacted
-end
-
----@param lines string[]
 ---@param highlights table<integer, string|nil>
 ---@param title string|nil
 ---@param content string[]
@@ -1165,7 +1148,7 @@ local function push_box_with_padding(
     if title and title ~= "" then
         push_line(lines, highlights, ("%s%s"):format(left, title), title_highlight or highlight)
     end
-    for _, line in ipairs(compact_lines(content)) do
+    for _, line in ipairs(content) do
         push_line(lines, highlights, ("%s%s"):format(inner, line), content_highlight or highlight)
     end
     push_line(lines, highlights, left, highlight)
