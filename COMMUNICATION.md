@@ -321,6 +321,7 @@ After the plugin has a thread id:
   - `thread/resume`
   - `thread/archive`
   - `thread/compact/start`
+  - `thread/turns/list`
   - `turn/start`
   - `review/start`
 

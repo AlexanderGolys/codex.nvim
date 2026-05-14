@@ -62,6 +62,26 @@ local uv = vim.uv or vim.loop
 ---@class CodexIdeThreadListResult
 ---@field data CodexIdeThreadRecord[]|nil
 
+---@class CodexIdeThreadTurnsListResult
+---@field data CodexIdeTurnRecord[]|nil
+---@field nextCursor string|nil
+---@field backwardsCursor string|nil
+
+---@param result CodexIdeThreadTurnsListResult|nil
+---@return CodexIdeThreadTurnsListResult|nil
+--- Preserve cursor fields on turn-list responses instead of collapsing the page payload.
+local function result_turns_list(result)
+    if type(result) ~= "table" then
+        return nil
+    end
+
+    if type(result.result) == "table" then
+        return result.result
+    end
+
+    return result
+end
+
 ---@class CodexIdeThreadStartParams
 ---@field project_root string|CodexIdeProjectRootLike|nil
 ---@field cwd string|nil
@@ -959,7 +979,7 @@ function M.read_thread(thread_id, opts, callback)
             return
         end
 
-        -- Fetch thread payload, store the current project mapping, and refresh listeners.
+        -- Fetch thread metadata, then page the full turn history into local cache.
         M.client:request("thread/read", { threadId = thread_id, includeTurns = true }, function(request_err, result)
             local thread_obj = result_thread(result)
             if not request_err and thread_obj then
@@ -973,6 +993,30 @@ function M.read_thread(thread_id, opts, callback)
                 else
                     M._set_project_current(mapped_root, thread_obj.id, nil)
                 end
+
+                local thread_id_for_history = thread_obj.id or result_thread_id(result) or thread_id
+                if thread_id_for_history then
+                    M.list_thread_turns(thread_id_for_history, { project_root = root }, function(list_err, list_result)
+                        if not list_err and list_result and type(list_result.data) == "table" then
+                            local stored_thread = M.state.threads[thread_id_for_history]
+                            if stored_thread then
+                                stored_thread.turns = vim.deepcopy(list_result.data)
+                            end
+                        end
+
+                        M._emit()
+
+                        if callback then
+                            if list_err then
+                                callback(list_err, nil)
+                            else
+                                callback(request_err, result)
+                            end
+                        end
+                    end)
+                    return
+                end
+
                 M._emit()
             end
 
@@ -980,6 +1024,89 @@ function M.read_thread(thread_id, opts, callback)
                 callback(request_err, result)
             end
         end)
+    end)
+end
+
+--- Page through the full persisted turn history for a thread and merge it into local cache.
+---@param thread_id string
+---@param opts? CodexIdeThreadOpts|fun(err: CodexIdeError|nil, result: CodexIdeThreadTurnsListResult|nil)
+---@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadTurnsListResult|nil)
+function M.list_thread_turns(thread_id, opts, callback)
+    if type(opts) == "function" then
+        callback = opts
+        opts = {}
+    end
+    opts = opts or {}
+
+    local root = normalize_project_root(opts.project_root)
+    M.set_current_project(root)
+
+    -- Ensure transport is ready before paging the thread history.
+    M._ensure_client(function(err)
+        if err then
+            if callback then
+                callback(err, nil)
+            end
+            return
+        end
+
+        local accumulated = {}
+        local seen_turns = {}
+
+        local function load_page(cursor)
+            local request = {
+                threadId = thread_id,
+                itemsView = "full",
+                sortDirection = "asc",
+            }
+            if cursor and cursor ~= "" then
+                request.cursor = cursor
+            end
+
+            -- Request one page of turn history and continue until the server reports exhaustion.
+            M.client:request("thread/turns/list", request, function(request_err, result)
+                if request_err then
+                    if callback then
+                        callback(request_err, nil)
+                    end
+                    return
+                end
+
+                local payload = result_turns_list(result)
+                if type(payload) ~= "table" then
+                    if callback then
+                        callback(nil, { data = accumulated })
+                    end
+                    return
+                end
+
+                for _, turn in ipairs(payload.data or {}) do
+                    if turn and turn.id and not seen_turns[turn.id] then
+                        seen_turns[turn.id] = true
+                        table.insert(accumulated, turn)
+                    end
+                    M._upsert_turn(thread_id, turn)
+                end
+
+                M._emit()
+
+                local next_cursor = payload.nextCursor
+                if type(next_cursor) == "string" and next_cursor ~= "" then
+                    load_page(next_cursor)
+                    return
+                end
+
+                if callback then
+                    callback(nil, {
+                        data = accumulated,
+                        nextCursor = payload.nextCursor,
+                        backwardsCursor = payload.backwardsCursor,
+                    })
+                end
+            end)
+        end
+
+        load_page(nil)
     end)
 end
 
