@@ -22,6 +22,27 @@ local function localleader_alias(lhs)
     return "<localleader>" .. lhs:sub(#"<leader>" + 1)
 end
 
+---@param value any
+---@return string|nil
+--- Return a non-empty string field while ignoring JSON null/userdata values.
+local function string_field(value)
+    if type(value) ~= "string" or value == "" then
+        return nil
+    end
+
+    return value
+end
+
+---@param item table
+---@return string
+--- Build the display label used for Codex thread picker rows.
+local function thread_picker_label(item)
+    return string_field(item.name)
+        or string_field(item.preview)
+        or string_field(item.id)
+        or "Untitled thread"
+end
+
 --- Register plugin commands and keymaps once for user workflows.
 ---@param root table
 function M.setup(root)
@@ -164,7 +185,7 @@ function M.setup(root)
                 -- Render picker rows using preferred thread label fields.
                 -- Render a stable thread label for picker rows.
                 format_item = function(item)
-                    return item.name or item.preview or item.id
+                    return thread_picker_label(item)
                 end,
                 -- Resume the selected thread after explicit picker choice.
             }, function(item)
