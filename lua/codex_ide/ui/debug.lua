@@ -87,6 +87,21 @@ local function push_inspect(lines, title, value)
     end
 end
 
+---@param lines string[]
+---@return string[]
+--- Split embedded newlines so every item is safe for nvim_buf_set_lines.
+local function sanitize_buffer_lines(lines)
+    local sanitized = {}
+    for _, line in ipairs(lines) do
+        for _, segment in ipairs(vim.split(tostring(line or ""), "\n", { plain = true })) do
+            local cleaned = segment:gsub("\r$", "")
+            table.insert(sanitized, cleaned)
+        end
+    end
+
+    return sanitized
+end
+
 ---@param root CodexIdeRootApi
 ---@return table
 --- Read the transport status without letting status failures break the panel.
@@ -259,7 +274,7 @@ end
 function M.refresh(root)
     local buf = ensure_buffer()
     vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.render_lines(root))
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, sanitize_buffer_lines(M.render_lines(root)))
     vim.bo[buf].modifiable = false
 end
 
