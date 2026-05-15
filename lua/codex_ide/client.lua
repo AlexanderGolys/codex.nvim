@@ -1,8 +1,8 @@
 local config = require("codex_ide.config")
 local Transport = require("codex_ide.transport")
 
----@class CodexIdeClient
----@field transport CodexIdeTransport
+---@class CodexClient
+---@field transport CodexTransport
 ---@field initialized boolean
 ---@field user_agent string|nil
 ---@field codex_home string|nil
@@ -13,7 +13,7 @@ local Client = {}
 Client.__index = Client
 
 --- Build a fresh client bound to a new transport instance.
----@return CodexIdeClient
+---@return CodexClient
 function Client.new()
     local self = setmetatable({
         transport = Transport.new(),
@@ -138,7 +138,7 @@ end
 
 --- Register a handler for server requests that expect a response.
 ---@param method string
----@param handler fun(params: table, message: CodexIdeJsonRpcRequest, transport: CodexIdeTransport): any
+---@param handler fun(params: table, message: CodexJsonRpcRequest, transport: CodexTransport): any
 function Client:on_request(method, handler)
     self.transport:on_request(method, handler)
 end

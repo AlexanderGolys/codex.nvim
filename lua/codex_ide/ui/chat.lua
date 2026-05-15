@@ -10,8 +10,8 @@ local markdown_block_left_padding = 2
 local markdown_block_inner_padding = 2
 local user_block_left_padding = 4
 local user_block_inner_padding = 6
-local feed_namespace = vim.api.nvim_create_namespace("codex_ide_chat_feed")
-local input_namespace = vim.api.nvim_create_namespace("codex_ide_chat_input")
+local feed_namespace = vim.api.nvim_create_namespace("codex_chat_feed")
+local input_namespace = vim.api.nvim_create_namespace("codex_chat_input")
 local scroll_chat_viewport
 local move_cursor_to_input
 local boxed_item_types = {
@@ -31,7 +31,7 @@ local boxed_item_types = {
     hookPrompt = true,
 }
 
----@class CodexIdeChatUi
+---@class CodexChatUi
 ---@field win any
 ---@field buf integer|nil
 local M = {
@@ -86,7 +86,7 @@ local function resolve_size(value, total, fallback)
     return math.max(math.floor(size), 1)
 end
 
----@param window CodexIdeChatWindowConfig
+---@param window CodexChatWindowConfig
 ---@param width integer
 ---@param height integer
 ---@return table
@@ -117,7 +117,7 @@ local function fallback_geometry(window, width, height)
 end
 
 ---@param win integer
----@param window CodexIdeChatWindowConfig
+---@param window CodexChatWindowConfig
 ---@param position string
 --- Reapply configured chat dimensions after editor or chat-window size changes.
 local function apply_window_geometry(win, window, position)
@@ -148,7 +148,7 @@ local function apply_window_geometry(win, window, position)
 end
 
 ---@param win integer
----@param style CodexIdeChatWindowStyleConfig|false
+---@param style CodexChatWindowStyleConfig|false
 local function apply_window_style(win, style)
     if not vim.api.nvim_win_is_valid(win) then
         return
@@ -190,7 +190,7 @@ local function apply_chat_window_options(win)
     vim.wo[win].winbar = " "
 end
 
----@return CodexIdeChatKeymapsConfig|false
+---@return CodexChatKeymapsConfig|false
 local function chat_keymaps()
     local keymaps = config.get().keymaps
     if keymaps == false or keymaps.chat == false then
@@ -231,7 +231,7 @@ local function interrupt(callback)
     end)
 end
 
----@param maps CodexIdeChatKeymapsConfig|false
+---@param maps CodexChatKeymapsConfig|false
 ---@return table<string, string|function>
 local function snacks_keys(maps)
     local keys = {}
@@ -261,9 +261,9 @@ local function snacks_keys(maps)
     return keys
 end
 
----@param window CodexIdeChatWindowConfig
+---@param window CodexChatWindowConfig
 ---@param position string
----@param maps CodexIdeChatKeymapsConfig|false
+---@param maps CodexChatKeymapsConfig|false
 ---@return table
 --- Build Snacks window options for the explicitly floating chat window.
 local function snacks_window_options(window, position, maps)
@@ -291,7 +291,7 @@ local function snacks_window_options(window, position, maps)
     }
 end
 
----@param window CodexIdeChatWindowConfig
+---@param window CodexChatWindowConfig
 ---@param position string
 ---@return {win: integer}
 --- Open anchored chat positions as normal Neovim splits for IDE-style side panels.
@@ -320,9 +320,9 @@ local function open_split_window(window, position)
     return { win = win }
 end
 
----@param window CodexIdeChatWindowConfig
+---@param window CodexChatWindowConfig
 ---@param position string
----@param maps CodexIdeChatKeymapsConfig|false
+---@param maps CodexChatKeymapsConfig|false
 ---@return any
 --- Open the chat surface, using splits for anchored positions and floats only on request.
 local function open_chat_window(window, position, maps)
@@ -362,7 +362,7 @@ local function resize_chat_window()
     M.refresh()
 end
 
----@param maps CodexIdeChatKeymapsConfig|false
+---@param maps CodexChatKeymapsConfig|false
 local function apply_buffer_keymaps(maps)
     if maps == false then
         return
@@ -1215,7 +1215,7 @@ local function apply_feed_highlights(lines, highlights)
                     end_col = math.max(#lines[line], window_horizontal_margin),
                 }
             )
-        end
+        end 
     end
 end
 

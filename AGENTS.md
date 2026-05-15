@@ -7,6 +7,14 @@
 - Do not change AGENTS.md without explicit request to update the guidlines or add some new ones 
 - Don't update README.md unless new feature is being added 
 
+## User Change Preservation
+
+- Treat existing unstaged, staged, or committed-but-recent behavior changes as user-authored unless you made them in the current turn.
+- Do not resolve review feedback by restoring an old default, config value, keymap, highlight, UI behavior, or public API shape when that behavior was already changed before the current turn.
+- If review feedback says code and docs are inconsistent, assume the behavior change is intentional and update docs/tests/compatibility around it unless the user explicitly asks to revert the behavior.
+- If a review comment can be fixed either by reverting behavior or by preserving behavior with compatibility/docs/test updates, choose the preservation path or ask the user before changing behavior.
+- Before editing a file with existing unrelated changes, identify which parts are yours and which parts pre-existed, and keep the pre-existing changes intact.
+
 
 ## Product Mission
 

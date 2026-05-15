@@ -1,6 +1,6 @@
 local M = {}
 
-M.chat_filetype = "codex_ide_chat"
+M.chat_filetype = "codex_chat"
 
 ---@param list string[]|nil
 ---@return string[]

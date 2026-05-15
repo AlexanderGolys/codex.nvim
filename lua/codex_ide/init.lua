@@ -3,11 +3,11 @@ local config = require("codex_ide.config")
 
 local M = {}
 
----@type CodexIdeClient|nil
+---@type CodexClient|nil
 M.client = nil
 
 --- Initialize configuration, transport client, and all command bindings once.
----@param options? CodexIdeConfig
+---@param options? CodexConfig
 function M.setup(options)
     local current_config = config.setup(options)
     M.client = M.client or Client.new()
@@ -20,7 +20,7 @@ function M.setup(options)
 end
 
 --- Access the lazily-created Codex client.
----@return CodexIdeClient
+---@return CodexClient
 function M.get_client()
     if not M.client then
         M.setup()

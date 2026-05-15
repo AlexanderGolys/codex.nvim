@@ -1,4 +1,5 @@
 local config = require("codex_ide.config")
+local Snacks = require("snacks")
 local uv = vim.uv or vim.loop
 
 local M = {}
@@ -44,7 +45,7 @@ local function git_root(bufnr)
         return nil
     end
 
-    local root = vim.fs.root(start, ".git")
+    local root = Snacks.git.get_root(start) or vim.fs.root(start, ".git")
     if root and root ~= "" then
         return root
     end

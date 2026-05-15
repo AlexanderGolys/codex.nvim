@@ -2,20 +2,20 @@ local config = require("codex_ide.config")
 local project = require("codex_ide.project")
 local uv = vim.uv or vim.loop
 
----@class CodexIdeProjectRootLike
+---@class CodexProjectRootLike
 ---@field uri string|nil
 ---@field href string|nil
 ---@field path string|nil
 
----@class CodexIdeProjectThreadState
+---@class CodexProjectThreadState
 ---@field thread_id string|nil
 ---@field turn_id string|nil
 
----@class CodexIdeThreadRecord
+---@class CodexThreadRecord
 ---@field id string
----@field cwd string|CodexIdeProjectRootLike|nil
----@field projectRoot string|CodexIdeProjectRootLike|nil
----@field turns CodexIdeTurnRecord[]|nil
+---@field cwd string|CodexProjectRootLike|nil
+---@field projectRoot string|CodexProjectRootLike|nil
+---@field turns CodexTurnRecord[]|nil
 ---@field updatedAt string|nil
 ---@field lastActivityAt string|nil
 ---@field startedAt string|nil
@@ -23,52 +23,52 @@ local uv = vim.uv or vim.loop
 ---@field preview string|nil
 ---@field status string|nil
 
----@class CodexIdeTurnRecord
+---@class CodexTurnRecord
 ---@field id string
----@field items CodexIdeItemRecord[]|nil
+---@field items CodexItemRecord[]|nil
 ---@field startedAt string|nil
 
----@class CodexIdeItemRecord
+---@class CodexItemRecord
 ---@field id string
 ---@field type string|nil
 ---@field threadId string|nil
 ---@field turnId string|nil
 ---@field text string|nil
 
----@class CodexIdeItemSeed
+---@class CodexItemSeed
 ---@field type string|nil
 ---@field threadId string|nil
 ---@field turnId string|nil
 ---@field text string|nil
 
----@class CodexIdeTokenUsage
+---@class CodexTokenUsage
 ---@field total integer|nil
 ---@field input integer|nil
 ---@field output integer|nil
 
----@class CodexIdeError
+---@class CodexError
 ---@field message string|nil
 
----@class CodexIdeThreadResponse
----@field result CodexIdeThreadResponse|nil
----@field data CodexIdeThreadResponse|CodexIdeThreadRecord[]|nil
----@field payload CodexIdeThreadResponse|nil
----@field thread CodexIdeThreadRecord|nil
----@field turn CodexIdeTurnRecord|nil
+---@class CodexThreadResponse
+---@field result CodexThreadResponse|nil
+---@field data CodexThreadResponse|CodexThreadRecord[]|nil
+---@field payload CodexThreadResponse|nil
+---@field thread CodexThreadRecord|nil
+---@field turn CodexTurnRecord|nil
 ---@field id string|nil
 ---@field threadId string|nil
 ---@field thread_id string|nil
 
----@class CodexIdeThreadListResult
----@field data CodexIdeThreadRecord[]|nil
+---@class CodexThreadListResult
+---@field data CodexThreadRecord[]|nil
 
----@class CodexIdeThreadTurnsListResult
----@field data CodexIdeTurnRecord[]|nil
+---@class CodexThreadTurnsListResult
+---@field data CodexTurnRecord[]|nil
 ---@field nextCursor string|nil
 ---@field backwardsCursor string|nil
 
----@param result CodexIdeThreadTurnsListResult|nil
----@return CodexIdeThreadTurnsListResult|nil
+---@param result CodexThreadTurnsListResult|nil
+---@return CodexThreadTurnsListResult|nil
 --- Preserve cursor fields on turn-list responses instead of collapsing the page payload.
 local function result_turns_list(result)
     if type(result) ~= "table" then
@@ -82,84 +82,84 @@ local function result_turns_list(result)
     return result
 end
 
----@class CodexIdeThreadStartParams
----@field project_root string|CodexIdeProjectRootLike|nil
+---@class CodexThreadStartParams
+---@field project_root string|CodexProjectRootLike|nil
 ---@field cwd string|nil
 
----@class CodexIdeThreadOpts
----@field project_root string|CodexIdeProjectRootLike|nil
+---@class CodexThreadOpts
+---@field project_root string|CodexProjectRootLike|nil
 
----@class CodexIdeThreadListParams
----@field project_root string|CodexIdeProjectRootLike|nil
+---@class CodexThreadListParams
+---@field project_root string|CodexProjectRootLike|nil
 ---@field archived boolean|nil
 ---@field cwd string|string[]|nil
 ---@field limit integer|nil
 
----@class CodexIdeTurnStartOpts
----@field project_root string|CodexIdeProjectRootLike|nil
+---@class CodexTurnStartOpts
+---@field project_root string|CodexProjectRootLike|nil
 
----@class CodexIdeThreadStartedParams
----@field thread CodexIdeThreadRecord|nil
+---@class CodexThreadStartedParams
+---@field thread CodexThreadRecord|nil
 ---@field threadId string|nil
 
----@class CodexIdeThreadStatusParams
+---@class CodexThreadStatusParams
 ---@field threadId string
 ---@field status string
 
----@class CodexIdeThreadTokenUsageParams
+---@class CodexThreadTokenUsageParams
 ---@field threadId string
----@field tokenUsage CodexIdeTokenUsage
+---@field tokenUsage CodexTokenUsage
 
----@class CodexIdeTurnParams
+---@class CodexTurnParams
 ---@field threadId string
----@field turn CodexIdeTurnRecord|nil
+---@field turn CodexTurnRecord|nil
 
----@class CodexIdeTurnDiffParams
+---@class CodexTurnDiffParams
 ---@field turnId string
 ---@field diff string
 
----@class CodexIdeItemParams
+---@class CodexItemParams
 ---@field threadId string
 ---@field turnId string
----@field item CodexIdeItemRecord
+---@field item CodexItemRecord
 
----@class CodexIdeItemDeltaParams
+---@class CodexItemDeltaParams
 ---@field threadId string
 ---@field turnId string
 ---@field itemId string
 ---@field delta string|nil
 
----@class CodexIdeWarningParams
+---@class CodexWarningParams
 ---@field message string|nil
 
----@alias CodexIdeThreadByProject {[string]: CodexIdeProjectThreadState}
----@alias CodexIdeThreadProjectMap {[string]: string}
----@alias CodexIdeThreadMap {[string]: CodexIdeThreadRecord}
----@alias CodexIdeTurnMap {[string]: {[string]: CodexIdeTurnRecord}}
----@alias CodexIdeItemMap {[string]: CodexIdeItemRecord}
----@alias CodexIdeTokenUsageMap {[string]: CodexIdeTokenUsage}
----@alias CodexIdeDiffMap {[string]: string}
+---@alias CodexThreadByProject {[string]: CodexProjectThreadState}
+---@alias CodexThreadProjectMap {[string]: string}
+---@alias CodexThreadMap {[string]: CodexThreadRecord}
+---@alias CodexTurnMap {[string]: {[string]: CodexTurnRecord}}
+---@alias CodexItemMap {[string]: CodexItemRecord}
+---@alias CodexTokenUsageMap {[string]: CodexTokenUsage}
+---@alias CodexDiffMap {[string]: string}
 
----@class CodexIdeThreadState
+---@class CodexThreadState
 ---@field current_project_root string|nil
 ---@field current_thread_id string|nil
 ---@field current_turn_id string|nil
----@field project_current CodexIdeThreadByProject
----@field thread_project CodexIdeThreadProjectMap
----@field threads CodexIdeThreadMap
----@field turns CodexIdeTurnMap
----@field items CodexIdeItemMap
----@field token_usage CodexIdeTokenUsageMap
----@field diff_by_turn CodexIdeDiffMap
+---@field project_current CodexThreadByProject
+---@field thread_project CodexThreadProjectMap
+---@field threads CodexThreadMap
+---@field turns CodexTurnMap
+---@field items CodexItemMap
+---@field token_usage CodexTokenUsageMap
+---@field diff_by_turn CodexDiffMap
 ---@field warnings string[]
----@field errors CodexIdeError[]
+---@field errors CodexError[]
 
 local M = {}
 
----@type CodexIdeClient|nil
+---@type CodexClient|nil
 M.client = nil
 
----@type CodexIdeThreadState
+---@type CodexThreadState
 M.state = {
     current_project_root = nil,
     current_thread_id = nil,
@@ -179,7 +179,7 @@ M.state = {
 M.listeners = {}
 
 --- Extract a usable project root path from a user-supplied object.
----@param project_root string|CodexIdeProjectRootLike|nil
+---@param project_root string|CodexProjectRootLike|nil
 ---@return string|nil
 local function coerce_project_root(project_root)
     if type(project_root) == "string" then
@@ -210,7 +210,7 @@ local function coerce_project_root(project_root)
 end
 
 --- Normalize a project root string to an absolute normalized path when possible.
----@param project_root string|CodexIdeProjectRootLike|nil
+---@param project_root string|CodexProjectRootLike|nil
 ---@return string
 local function normalize_project_root(project_root)
     local coerced = coerce_project_root(project_root)
@@ -219,8 +219,8 @@ local function normalize_project_root(project_root)
 end
 
 --- Pull the transport payload out of a wrapped response shape.
----@param result CodexIdeThreadResponse|nil
----@return CodexIdeThreadResponse|nil
+---@param result CodexThreadResponse|nil
+---@return CodexThreadResponse|nil
 local function result_payload(result)
     if type(result) ~= "table" then
         return nil
@@ -242,8 +242,8 @@ local function result_payload(result)
 end
 
 --- Get the thread object from a response regardless of wrapper layout.
----@param result CodexIdeThreadResponse|nil
----@return CodexIdeThreadRecord|nil
+---@param result CodexThreadResponse|nil
+---@return CodexThreadRecord|nil
 local function result_thread(result)
     local payload = result_payload(result)
     if not payload then
@@ -255,7 +255,7 @@ local function result_thread(result)
     end
 
     if type(payload.id) == "string" then
-        ---@cast payload CodexIdeThreadRecord
+        ---@cast payload CodexThreadRecord
         return payload
     end
 
@@ -263,7 +263,7 @@ local function result_thread(result)
 end
 
 --- Get a thread id from any recent thread response variant.
----@param result CodexIdeThreadResponse|nil
+---@param result CodexThreadResponse|nil
 ---@return string|nil
 local function result_thread_id(result)
     local payload = result_payload(result)
@@ -278,7 +278,7 @@ local ensure_selected_thread
 
 --- Convert an RPC error into a stable message for bootstrap diagnostics.
 ---@param method string
----@param err CodexIdeError|string|nil
+---@param err CodexError|string|nil
 ---@return string
 local function describe_rpc_error(method, err)
     if type(err) == "string" then
@@ -294,10 +294,10 @@ end
 
 --- Return a bootstrapable thread and a useful error when selection cannot be derived.
 ---@param root string
----@param result CodexIdeThreadResponse|nil
+---@param result CodexThreadResponse|nil
 ---@param fallback_thread_id string|nil
----@return CodexIdeThreadRecord|nil
----@return CodexIdeError|nil
+---@return CodexThreadRecord|nil
+---@return CodexError|nil
 local function selected_thread_or_error(root, result, fallback_thread_id)
     local thread_obj = ensure_selected_thread(
         root,
@@ -316,9 +316,9 @@ end
 
 --- Pick and persist the selected thread for a project context.
 ---@param root string
----@param thread_obj CodexIdeThreadRecord|nil
+---@param thread_obj CodexThreadRecord|nil
 ---@param fallback_thread_id string|nil
----@return CodexIdeThreadRecord|nil
+---@return CodexThreadRecord|nil
 ensure_selected_thread = function(root, thread_obj, fallback_thread_id)
     local thread_id = (thread_obj and thread_obj.id) or fallback_thread_id
     if not thread_id then
@@ -343,15 +343,15 @@ ensure_selected_thread = function(root, thread_obj, fallback_thread_id)
 end
 
 --- Public wrapper around project-root normalization for callers.
----@param project_root string|CodexIdeProjectRootLike|nil
+---@param project_root string|CodexProjectRootLike|nil
 ---@return string
 function M.normalize_project_root(project_root)
     return normalize_project_root(project_root)
 end
 
 --- Ensure per-project thread/turn state exists before it is accessed.
----@param project_root string|CodexIdeProjectRootLike|nil
----@return CodexIdeProjectThreadState
+---@param project_root string|CodexProjectRootLike|nil
+---@return CodexProjectThreadState
 function M._ensure_project_state(project_root)
     local root = normalize_project_root(project_root)
     M.state.project_current[root] = M.state.project_current[root] or {
@@ -362,7 +362,7 @@ function M._ensure_project_state(project_root)
 end
 
 --- Set global current project selection and trigger listeners on change.
----@param project_root string|CodexIdeProjectRootLike|nil
+---@param project_root string|CodexProjectRootLike|nil
 function M.set_current_project(project_root)
     local root = normalize_project_root(project_root)
     local state = M._ensure_project_state(root)
@@ -379,7 +379,7 @@ function M.set_current_project(project_root)
 end
 
 --- Update current thread/turn for one project and mirror global state if active.
----@param project_root string|CodexIdeProjectRootLike|nil
+---@param project_root string|CodexProjectRootLike|nil
 ---@param thread_id string|nil
 ---@param turn_id string|nil
 function M._set_project_current(project_root, thread_id, turn_id)
@@ -394,7 +394,7 @@ function M._set_project_current(project_root, thread_id, turn_id)
 end
 
 --- Remember which project a thread belongs to so thread/turn lookups can resolve.
----@param thread CodexIdeThreadRecord
+---@param thread CodexThreadRecord
 function M._remember_thread_project(thread)
     if not thread or not thread.id then
         return
@@ -434,7 +434,7 @@ function M._thread_project_root(thread_id)
 end
 
 --- Bind a configured client and install server notification handlers.
----@param client CodexIdeClient
+---@param client CodexClient
 function M.setup(client)
     if M.client == client then
         return
@@ -445,7 +445,7 @@ function M.setup(client)
 end
 
 --- Register a callback for local thread-state updates.
----@param listener fun(state: CodexIdeThreadState)
+---@param listener fun(state: CodexThreadState)
 function M.on_change(listener)
     table.insert(M.listeners, listener)
 end
@@ -458,7 +458,7 @@ function M._emit()
 end
 
 --- Insert or merge a thread object into local state.
----@param thread CodexIdeThreadRecord
+---@param thread CodexThreadRecord
 function M._upsert_thread(thread)
     if not thread or not thread.id then
         return
@@ -475,7 +475,7 @@ end
 
 --- Insert or merge a turn into local thread state and attach child items.
 ---@param thread_id string
----@param turn CodexIdeTurnRecord|nil
+---@param turn CodexTurnRecord|nil
 function M._upsert_turn(thread_id, turn)
     if not thread_id or not turn or not turn.id then
         return
@@ -492,7 +492,7 @@ end
 --- Insert or update an item and keep turn item ordering intact.
 ---@param thread_id string
 ---@param turn_id string
----@param item CodexIdeItemRecord|nil
+---@param item CodexItemRecord|nil
 function M._upsert_item(thread_id, turn_id, item)
     if not item or not item.id then
         return
@@ -521,8 +521,8 @@ end
 --- Return an existing item from cache or create a base record for streaming updates.
 ---@param item_id string
 ---@param item_type string
----@param fields? CodexIdeItemSeed
----@return CodexIdeItemRecord
+---@param fields? CodexItemSeed
+---@return CodexItemRecord
 function M._ensure_item(item_id, item_type, fields)
     local item = M.state.items[item_id]
     if item then
@@ -545,7 +545,7 @@ function M._register_notifications()
     end
 
     -- Refresh local state when the backend notifies a new thread start.
-    ---@param params CodexIdeThreadStartedParams
+    ---@param params CodexThreadStartedParams
     client:on_notification("thread/started", function(params)
         local thread_obj = params.thread
         local thread_id = (thread_obj and thread_obj.id) or params.threadId
@@ -560,7 +560,7 @@ function M._register_notifications()
     end)
 
     -- Keep local thread status in sync when model-side status changes.
-    ---@param params CodexIdeThreadStatusParams
+    ---@param params CodexThreadStatusParams
     client:on_notification("thread/status/changed", function(params)
         local thread_obj = M.state.threads[params.threadId]
         if thread_obj then
@@ -570,14 +570,14 @@ function M._register_notifications()
     end)
 
     -- Update token usage counters for status and context rendering.
-    ---@param params CodexIdeThreadTokenUsageParams
+    ---@param params CodexThreadTokenUsageParams
     client:on_notification("thread/tokenUsage/updated", function(params)
         M.state.token_usage[params.threadId] = params.tokenUsage
         M._emit()
     end)
 
     -- Track the active turn when a new turn starts.
-    ---@param params CodexIdeTurnParams
+    ---@param params CodexTurnParams
     client:on_notification("turn/started", function(params)
         local root = M._thread_project_root(params.threadId)
         local turn_id = params.turn and params.turn.id or nil
@@ -587,7 +587,7 @@ function M._register_notifications()
     end)
 
     -- Clear active turn when a turn completes.
-    ---@param params CodexIdeTurnParams
+    ---@param params CodexTurnParams
     client:on_notification("turn/completed", function(params)
         M._upsert_turn(params.threadId, params.turn)
         local root = M._thread_project_root(params.threadId)
@@ -599,28 +599,28 @@ function M._register_notifications()
     end)
 
     -- Store diffs keyed by turn for review/diff surfaces.
-    ---@param params CodexIdeTurnDiffParams
+    ---@param params CodexTurnDiffParams
     client:on_notification("turn/diff/updated", function(params)
         M.state.diff_by_turn[params.turnId] = params.diff
         M._emit()
     end)
 
     -- Seed item cache as soon as an item starts.
-    ---@param params CodexIdeItemParams
+    ---@param params CodexItemParams
     client:on_notification("item/started", function(params)
         M._upsert_item(params.threadId, params.turnId, params.item)
         M._emit()
     end)
 
     -- Refresh completed items with their final payload.
-    ---@param params CodexIdeItemParams
+    ---@param params CodexItemParams
     client:on_notification("item/completed", function(params)
         M._upsert_item(params.threadId, params.turnId, params.item)
         M._emit()
     end)
 
     -- Append incremental agent message deltas to the active buffer item.
-    ---@param params CodexIdeItemDeltaParams
+    ---@param params CodexItemDeltaParams
     client:on_notification("item/agentMessage/delta", function(params)
         local item = M._ensure_item(params.itemId, "agentMessage", { text = "" })
         item.text = (item.text or "") .. (params.delta or "")
@@ -629,7 +629,7 @@ function M._register_notifications()
     end)
 
     -- Append incremental plan deltas while plan generation streams.
-    ---@param params CodexIdeItemDeltaParams
+    ---@param params CodexItemDeltaParams
     client:on_notification("item/plan/delta", function(params)
         local item = M._ensure_item(params.itemId, "plan", { text = "" })
         item.text = (item.text or "") .. (params.delta or "")
@@ -638,14 +638,14 @@ function M._register_notifications()
     end)
 
     -- Capture server warnings for surface rendering and troubleshooting.
-    ---@param params CodexIdeWarningParams
+    ---@param params CodexWarningParams
     client:on_notification("warning", function(params)
         table.insert(M.state.warnings, params.message or vim.inspect(params))
         M._emit()
     end)
 
     -- Capture server errors for surface rendering and troubleshooting.
-    ---@param params CodexIdeError
+    ---@param params CodexError
     client:on_notification("error", function(params)
         table.insert(M.state.errors, params)
         M._emit()
@@ -653,7 +653,7 @@ function M._register_notifications()
 end
 
 --- Ensure underlying transport/client is running and ready for RPC.
----@param callback fun(err: CodexIdeError|nil)
+---@param callback fun(err: CodexError|nil)
 function M._ensure_client(callback)
     if not M.client then
         callback({ message = "codex client is not configured" })
@@ -664,8 +664,8 @@ function M._ensure_client(callback)
 end
 
 --- Start a new thread, normalize project context, and persist bootstrap response.
----@param params? CodexIdeThreadStartParams
----@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
+---@param params? CodexThreadStartParams
+---@param callback? fun(err: CodexError|nil, result: CodexThreadResponse|nil)
 function M.start_thread(params, callback)
     params = params or {}
     local root = normalize_project_root(params.project_root)
@@ -711,8 +711,8 @@ end
 
 --- Resume an existing thread by id and keep caller project as authoritative.
 ---@param thread_id string
----@param opts? CodexIdeThreadOpts|fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
----@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
+---@param opts? CodexThreadOpts|fun(err: CodexError|nil, result: CodexThreadResponse|nil)
+---@param callback? fun(err: CodexError|nil, result: CodexThreadResponse|nil)
 function M.resume_thread(thread_id, opts, callback)
     if type(opts) == "function" then
         callback = opts
@@ -765,8 +765,8 @@ function M.resume_thread(thread_id, opts, callback)
 end
 
 --- List recent threads for an optional project filter.
----@param params? CodexIdeThreadListParams
----@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadListResult|nil)
+---@param params? CodexThreadListParams
+---@param callback? fun(err: CodexError|nil, result: CodexThreadListResult|nil)
 function M.list_threads(params, callback)
     params = params or {}
     local root = normalize_project_root(params.project_root)
@@ -809,7 +809,7 @@ function M.list_threads(params, callback)
 end
 
 --- Infer the likely project root backing a thread using known metadata fields.
----@param thread_obj CodexIdeThreadRecord
+---@param thread_obj CodexThreadRecord
 ---@return string
 local function inferred_thread_root(thread_obj)
     local thread_root = thread_obj and (thread_obj.cwd or thread_obj.projectRoot) or nil
@@ -821,7 +821,7 @@ local function inferred_thread_root(thread_obj)
 end
 
 --- Produce a descending sort key for threads from activity timestamps.
----@param thread_obj CodexIdeThreadRecord
+---@param thread_obj CodexThreadRecord
 ---@return string
 local function thread_sort_key(thread_obj)
     return tostring(
@@ -835,7 +835,7 @@ end
 
 --- Ensure a usable thread is selected for chat, resuming or creating as needed.
 ---@param root string
----@param callback fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
+---@param callback fun(err: CodexError|nil, result: CodexThreadResponse|nil)
 function M.ensure_chat_thread(root, callback)
     M.set_current_project(root)
 
@@ -853,7 +853,7 @@ function M.ensure_chat_thread(root, callback)
         end
 
         --- Start a new thread and include list failure details if creation also fails.
-        ---@param list_err CodexIdeError|nil
+        ---@param list_err CodexError|nil
         local function create_thread(list_err)
             -- Create a fallback thread when no candidate can be resumed.
             -- Start a fresh thread and select it for the chat bootstrap path.
@@ -959,8 +959,8 @@ end
 
 --- Fetch full thread data and turns to hydrate local state.
 ---@param thread_id string
----@param opts? CodexIdeThreadOpts|fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
----@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
+---@param opts? CodexThreadOpts|fun(err: CodexError|nil, result: CodexThreadResponse|nil)
+---@param callback? fun(err: CodexError|nil, result: CodexThreadResponse|nil)
 function M.read_thread(thread_id, opts, callback)
     if type(opts) == "function" then
         callback = opts
@@ -1029,8 +1029,8 @@ end
 
 --- Page through the full persisted turn history for a thread and merge it into local cache.
 ---@param thread_id string
----@param opts? CodexIdeThreadOpts|fun(err: CodexIdeError|nil, result: CodexIdeThreadTurnsListResult|nil)
----@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadTurnsListResult|nil)
+---@param opts? CodexThreadOpts|fun(err: CodexError|nil, result: CodexThreadTurnsListResult|nil)
+---@param callback? fun(err: CodexError|nil, result: CodexThreadTurnsListResult|nil)
 function M.list_thread_turns(thread_id, opts, callback)
     if type(opts) == "function" then
         callback = opts
@@ -1111,9 +1111,9 @@ function M.list_thread_turns(thread_id, opts, callback)
 end
 
 --- Start a turn in the current thread, creating one first when none exists.
----@param input string|CodexIdeItemRecord[]
----@param opts? CodexIdeTurnStartOpts
----@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
+---@param input string|CodexItemRecord[]
+---@param opts? CodexTurnStartOpts
+---@param callback? fun(err: CodexError|nil, result: CodexThreadResponse|nil)
 function M.start_turn(input, opts, callback)
     opts = opts or {}
     local root = normalize_project_root(opts.project_root)
@@ -1187,8 +1187,8 @@ function M.start_turn(input, opts, callback)
 end
 
 --- Request interruption of the current active turn if one exists.
----@param opts? CodexIdeThreadOpts|fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
----@param callback? fun(err: CodexIdeError|nil, result: CodexIdeThreadResponse|nil)
+---@param opts? CodexThreadOpts|fun(err: CodexError|nil, result: CodexThreadResponse|nil)
+---@param callback? fun(err: CodexError|nil, result: CodexThreadResponse|nil)
 function M.interrupt(opts, callback)
     if type(opts) == "function" then
         callback = opts
@@ -1217,7 +1217,7 @@ end
 
 --- Return currently selected thread for the requested or current project.
 ---@param project_root? string
----@return CodexIdeThreadRecord|nil
+---@return CodexThreadRecord|nil
 function M.current_thread(project_root)
     local root = normalize_project_root(project_root or M.state.current_project_root)
     local state = M._ensure_project_state(root)
@@ -1226,7 +1226,7 @@ end
 
 --- Return turns for the active thread ordered from oldest to newest.
 ---@param project_root? string
----@return CodexIdeTurnRecord[]
+---@return CodexTurnRecord[]
 function M.current_turns(project_root)
     local current = M.current_thread(project_root)
     local thread_id = current and current.id or nil

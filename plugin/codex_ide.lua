@@ -1,7 +1,7 @@
-if vim.g.loaded_codex_ide == 1 then
+if vim.g.loaded_codex == 1 then
     return
 end
 
-vim.g.loaded_codex_ide = 1
+vim.g.loaded_codex = 1
 
 require("codex_ide").setup()

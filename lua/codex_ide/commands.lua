@@ -88,7 +88,12 @@ function M.setup(root)
     -- Open a state snapshot panel for debugging app/client/chat state.
     vim.api.nvim_create_user_command("CodexDebug", function()
         root.debug().open(root)
-    end, { desc = "Open the Codex IDE debug state panel" })
+    end, { desc = "Open the Codex debug state panel" })
+
+    -- Open the raw thread history panel for deeper state inspection.
+    vim.api.nvim_create_user_command("CodexDebugHistory", function()
+        root.debug().open_history(root)
+    end, { desc = "Open the Codex raw history panel" })
 
     -- Open the chat panel.
     vim.api.nvim_create_user_command("CodexChat", function()

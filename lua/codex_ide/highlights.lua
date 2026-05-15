@@ -1,17 +1,17 @@
----@alias CodexIdeHighlightColorSource string|integer
+---@alias CodexHighlightColorSource string|integer
 
----@class CodexIdeHighlightColorRef
----@field from CodexIdeHighlightColorSource|CodexIdeHighlightColorSource[]
+---@class CodexHighlightColorRef
+---@field from CodexHighlightColorSource|CodexHighlightColorSource[]
 ---@field attr? "fg"|"bg"|"sp"
 ---@field adjust? number
 
----@alias CodexIdeHighlightColor string|integer|CodexIdeHighlightColorRef|CodexIdeHighlightColor[]
+---@alias CodexHighlightColor string|integer|CodexHighlightColorRef|CodexHighlightColor[]
 
----@class CodexIdeHighlightSpec
+---@class CodexHighlightSpec
 ---@field link? string
----@field fg? CodexIdeHighlightColor|false
----@field bg? CodexIdeHighlightColor|false
----@field sp? CodexIdeHighlightColor|false
+---@field fg? CodexHighlightColor|false
+---@field bg? CodexHighlightColor|false
+---@field sp? CodexHighlightColor|false
 ---@field bold? boolean
 ---@field italic? boolean
 ---@field underline? boolean
@@ -21,12 +21,12 @@
 ---@field default? boolean
 ---@field force? boolean
 
----@class CodexIdeHighlights
----@field groups CodexIdeHighlightGroups
----@field specs table<string, CodexIdeHighlightSpec>
+---@class CodexHighlights
+---@field groups CodexHighlightGroups
+---@field specs table<string, CodexHighlightSpec>
 local M = {}
 
----@class CodexIdeHighlightGroups
+---@class CodexHighlightGroups
 ---@field chat_normal string
 ---@field chat_input string
 ---@field chat_input_text string
@@ -40,17 +40,17 @@ local M = {}
 ---@field float_title string
 
 M.groups = {
-    chat_normal = "CodexIdeChatNormal",
-    chat_input = "CodexIdeChatInput",
-    chat_input_text = "CodexIdeChatInputText",
-    chat_input_placeholder = "CodexIdeChatInputPlaceholder",
-    chat_user_message = "CodexIdeChatUserMessage",
-    chat_user_message_title = "CodexIdeChatUserMessageTitle",
-    chat_item = "CodexIdeChatItem",
-    chat_item_title = "CodexIdeChatItemTitle",
-    chat_item_muted = "CodexIdeChatItemMuted",
-    float_border = "CodexIdeFloatBorder",
-    float_title = "CodexIdeFloatTitle",
+    chat_normal = "CodexChatNormal",
+    chat_input = "CodexChatInput",
+    chat_input_text = "CodexChatInputText",
+    chat_input_placeholder = "CodexChatInputPlaceholder",
+    chat_user_message = "CodexChatUserMessage",
+    chat_user_message_title = "CodexChatUserMessageTitle",
+    chat_item = "CodexChatItem",
+    chat_item_title = "CodexChatItemTitle",
+    chat_item_muted = "CodexChatItemMuted",
+    float_border = "CodexFloatBorder",
+    float_title = "CodexFloatTitle",
 }
 
 M.specs = {
@@ -130,11 +130,11 @@ end
 ---@return boolean
 --- Check whether a highlight group name belongs to codex-ide.nvim.
 local function is_codex_group(name)
-    return type(name) == "string" and vim.startswith(name, "CodexIde")
+    return type(name) == "string" and vim.startswith(name, "Codex")
 end
 
----@param spec CodexIdeHighlightSpec
----@return CodexIdeHighlightSpec
+---@param spec CodexHighlightSpec
+---@return CodexHighlightSpec
 --- Copy one highlight spec so configured overlays never mutate defaults.
 local function copy_spec(spec)
     return vim.tbl_extend("force", {}, spec)
@@ -176,7 +176,6 @@ local function adjust_channel(channel, adjust)
     if adjust < 0 then
         return math.max(math.floor(channel * (1 + adjust) + 0.5), 0)
     end
-
     return math.min(math.floor(channel + (COLOR_CHANNEL_MAX - channel) * adjust + 0.5), COLOR_CHANNEL_MAX)
 end
 
@@ -202,7 +201,7 @@ local function adjusted_color(value, adjust)
         + adjust_channel(blue, adjust)
 end
 
----@param value CodexIdeHighlightColor|false|nil
+---@param value CodexHighlightColor|false|nil
 ---@param attr "fg"|"bg"|"sp"
 ---@return string|integer?
 --- Resolve literal, linked, fallback-list, and adjusted highlight colors.
@@ -261,7 +260,7 @@ local function resolve_color(value, attr)
     return resolve_source(value.from)
 end
 
----@param spec CodexIdeHighlightSpec
+---@param spec CodexHighlightSpec
 ---@return vim.api.keyset.highlight
 --- Convert a Codex highlight spec into the Neovim set_hl shape.
 local function resolve_spec(spec)
@@ -287,7 +286,7 @@ local function resolve_spec(spec)
     return resolved
 end
 
----@return table<string, CodexIdeHighlightSpec>
+---@return table<string, CodexHighlightSpec>
 --- Copy every built-in Codex highlight definition.
 local function copy_groups()
     local groups = {}
@@ -298,9 +297,9 @@ local function copy_groups()
     return groups
 end
 
----@param spec CodexIdeHighlightSpec
----@param background CodexIdeHighlightColor|false|nil
----@return CodexIdeHighlightSpec
+---@param spec CodexHighlightSpec
+---@param background CodexHighlightColor|false|nil
+---@return CodexHighlightSpec
 --- Apply a configured background to a copied Codex highlight spec.
 local function with_background(spec, background)
     local copy = copy_spec(spec)
@@ -312,11 +311,11 @@ local function with_background(spec, background)
     return copy
 end
 
----@param spec CodexIdeHighlightSpec
----@param background CodexIdeHighlightColor|false|nil
----@param foreground CodexIdeHighlightColor|false|nil
+---@param spec CodexHighlightSpec
+---@param background CodexHighlightColor|false|nil
+---@param foreground CodexHighlightColor|false|nil
 ---@param bold? boolean
----@return CodexIdeHighlightSpec
+---@return CodexHighlightSpec
 --- Apply configured text styling to a copied Codex highlight spec.
 local function with_text_style(spec, background, foreground, bold)
     local copy = with_background(spec, background)
@@ -332,17 +331,17 @@ local function with_text_style(spec, background, foreground, bold)
     return copy
 end
 
----@param groups table<string, CodexIdeHighlightSpec>
+---@param groups table<string, CodexHighlightSpec>
 ---@param name string
----@param spec CodexIdeHighlightSpec
+---@param spec CodexHighlightSpec
 --- Replace one copied Codex highlight definition by its concrete group name.
 local function set_spec(groups, name, spec)
     assert(is_codex_group(name), ("attempted to define non-Codex highlight group: %s"):format(name))
     groups[name] = spec
 end
 
----@param style CodexIdeChatWindowStyleConfig|false
----@return table<string, CodexIdeHighlightSpec>
+---@param style CodexChatWindowStyleConfig|false
+---@return table<string, CodexHighlightSpec>
 --- Build the Codex highlight table from built-in names plus user style.
 local function groups_for_style(style)
     local groups = copy_groups()
@@ -373,7 +372,7 @@ local function groups_for_style(style)
     return groups
 end
 
----@param style CodexIdeChatWindowStyleConfig|false
+---@param style CodexChatWindowStyleConfig|false
 --- Define every Codex highlight group by its concrete group name.
 function M.define(style)
     for name, spec in pairs(groups_for_style(style)) do
@@ -382,7 +381,7 @@ function M.define(style)
     end
 end
 
----@param style CodexIdeChatWindowStyleConfig|false
+---@param style CodexChatWindowStyleConfig|false
 ---@return string|nil
 --- Build a sorted winhighlight option value from configured window mappings.
 function M.winhighlight(style)

@@ -1,18 +1,18 @@
 local config = require("codex_ide.config")
 
----@class CodexIdeJsonRpcRequest
+---@class CodexJsonRpcRequest
 ---@field jsonrpc? string
 ---@field id integer|string
 ---@field method string
 ---@field params? table
 
----@class CodexIdeJsonRpcResponse
+---@class CodexJsonRpcResponse
 ---@field jsonrpc? string
 ---@field id integer|string
 ---@field result? any
 ---@field error? table
 
----@class CodexIdeTransport
+---@class CodexTransport
 ---@field job_id integer|nil
 ---@field next_id integer
 ---@field pending table<integer|string, {resolve:function, reject:function}>
@@ -24,7 +24,7 @@ local Transport = {}
 Transport.__index = Transport
 Transport.ASYNC = {}
 
----@return CodexIdeTransport
+---@return CodexTransport
 --- Create a fresh transport object with all protocol state initialized.
 function Transport.new()
     return setmetatable({
@@ -117,7 +117,7 @@ function Transport:on_notification(method, handler)
 end
 
 ---@param method string
----@param handler fun(params: table, message: CodexIdeJsonRpcRequest, transport: CodexIdeTransport): any
+---@param handler fun(params: table, message: CodexJsonRpcRequest, transport: CodexTransport): any
 function Transport:on_request(method, handler)
     self.request_handlers[method] = handler
 end
@@ -252,7 +252,7 @@ function Transport:_handle_line(line)
     end
 end
 
----@param message CodexIdeJsonRpcResponse
+---@param message CodexJsonRpcResponse
 --- Dispatch a single server response to its pending callback.
 function Transport:_handle_response(message)
     local pending = self.pending[message.id]
@@ -272,7 +272,7 @@ function Transport:_handle_response(message)
     end)
 end
 
----@param message CodexIdeJsonRpcRequest
+---@param message CodexJsonRpcRequest
 --- Dispatch a server request to a registered handler and return its result.
 function Transport:_handle_server_request(message)
     local handler = self.request_handlers[message.method]
