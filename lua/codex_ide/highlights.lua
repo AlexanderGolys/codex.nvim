@@ -53,21 +53,28 @@ M.groups = {
     float_title = "CodexFloatTitle",
 }
 
+local NORMAL_FG = { from = "Normal", attr = "fg" }
+local NORMAL_BG = { from = "Normal", attr = "bg" }
+local COMMENT_FG = { from = "Comment", attr = "fg" }
+local TITLE_FG = { from = "Title", attr = "fg" }
+local CHAT_INPUT_BG = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 }
+local CHAT_ITEM_BG = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 }
+
 M.specs = {
     [M.groups.chat_normal] = {
-        fg = { from = "Normal", attr = "fg" },
-        bg = { from = "Normal", attr = "bg" },
+        fg = NORMAL_FG,
+        bg = NORMAL_BG,
     },
     [M.groups.chat_input] = {
-        bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 },
+        bg = CHAT_INPUT_BG,
     },
     [M.groups.chat_input_text] = {
-        fg = { from = "Normal", attr = "fg" },
-        bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 },
+        fg = NORMAL_FG,
+        bg = CHAT_INPUT_BG,
     },
     [M.groups.chat_input_placeholder] = {
-        fg = { from = "Comment", attr = "fg" },
-        bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 },
+        fg = COMMENT_FG,
+        bg = CHAT_INPUT_BG,
     },
     [M.groups.chat_user_message] = {
         link = "Normal",
@@ -76,16 +83,16 @@ M.specs = {
         link = "Normal",
     },
     [M.groups.chat_item] = {
-        bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 },
+        bg = CHAT_ITEM_BG,
     },
     [M.groups.chat_item_title] = {
-        fg = { from = "Title", attr = "fg" },
-        bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 },
+        fg = TITLE_FG,
+        bg = CHAT_ITEM_BG,
         bold = true,
     },
     [M.groups.chat_item_muted] = {
-        fg = { from = "Comment", attr = "fg" },
-        bg = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 },
+        fg = COMMENT_FG,
+        bg = CHAT_ITEM_BG,
     },
     [M.groups.float_border] = {
         link = "FloatBorder",
