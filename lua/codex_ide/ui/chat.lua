@@ -156,8 +156,8 @@ local function apply_window_style(win, style)
 
     local window_highlights = hl.winhighlight(style)
     local statusline_highlights = ("StatusLine:%s,StatusLineNC:%s"):format(
-        hl.groups.chat_input,
-        hl.groups.chat_input
+        "CodexChatInput",
+        "CodexChatInput"
     )
     if window_highlights and window_highlights ~= "" then
         vim.wo[win].winhighlight = ("%s,%s"):format(window_highlights, statusline_highlights)
@@ -1186,8 +1186,8 @@ local function push_plain_user_box(lines, highlights, content)
         highlights,
         nil,
         content,
-        hl.groups.chat_user_message,
-        hl.groups.chat_user_message_title,
+        "CodexChatUserMessage",
+        "CodexChatUserMessageTitle",
         nil,
         user_block_left_padding,
         user_block_inner_padding
@@ -1215,7 +1215,7 @@ local function apply_feed_highlights(lines, highlights)
                     end_col = math.max(#lines[line], window_horizontal_margin),
                 }
             )
-        end 
+        end
     end
 end
 
@@ -1237,7 +1237,7 @@ apply_input_highlights = function(input)
             line,
             0,
             {
-                hl_group = hl.groups.chat_input,
+                hl_group = "CodexChatInput",
                 hl_eol = true,
                 end_col = math.max(#text, 0),
             }
@@ -1246,7 +1246,7 @@ apply_input_highlights = function(input)
 
     if input ~= "" then
         vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, input_left_padding, {
-            hl_group = hl.groups.chat_input_text,
+            hl_group = "CodexChatInputText",
             end_col = input_left_padding + #input,
         })
         return
@@ -1260,7 +1260,7 @@ apply_input_highlights = function(input)
     local text = vim.api.nvim_buf_get_lines(M.buf, start_line + 1, start_line + 2, false)[1] or ""
     local extmark_col = math.max(0, math.min(input_left_padding, #text))
     vim.api.nvim_buf_set_extmark(M.buf, input_namespace, start_line + 1, extmark_col, {
-        virt_text = { { placeholder, hl.groups.chat_input_placeholder } },
+        virt_text = { { placeholder, "CodexChatInputPlaceholder" } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
     })
@@ -1283,14 +1283,14 @@ local function format_item(item, lines, highlights)
         return
     end
 
-    local content_highlight = boxed_item_types[item.type] and hl.groups.chat_item or hl.groups.chat_item_muted
+    local content_highlight = boxed_item_types[item.type] and "CodexChatItem" or "CodexChatItemMuted"
     push_markdown_box(
         lines,
         highlights,
         item_title(item),
         boxed_item_lines(item),
-        hl.groups.chat_item,
-        hl.groups.chat_item_title,
+        "CodexChatItem",
+        "CodexChatItemTitle",
         content_highlight
     )
 end

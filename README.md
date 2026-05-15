@@ -137,7 +137,7 @@ require("codex_ide").setup({
 
 `chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts, and visible chat windows reapply those dimensions when Neovim or the chat split is resized. Anchored positions open as real Neovim splits, while `"float"` and `"floating"` use a floating window.
 By default, `chat_window.style` gives the chat surface no custom background color while leaving border and title highlights on the active theme defaults. Set `chat_window.style = false`, override `style.background`, or provide a custom `style.winhighlight` map to change that behavior.
-All highlight group names and highlight-definition behavior used by the plugin live in `codex_ide.highlights`. UI modules consume those constants instead of hardcoding group names locally, and every exported Codex highlight group is defined with either configured colors or a link to an existing editor highlight group.
+Highlight-definition behavior used by the plugin lives in `codex_ide.highlights`. UI modules use the concrete `Codex*` highlight group names directly, and every exported Codex highlight group is defined with either configured colors or a link to an existing editor highlight group.
 
 Statusline plugins can skip Codex chat through the stable `codex_chat` filetype. For lualine, wrap setup options with the integration helper:
 
