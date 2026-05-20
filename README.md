@@ -87,6 +87,7 @@ Call `setup` with only the options you want to override:
 ```lua
 require("codex_ide").setup({
     codex_cmd = "codex",
+    tui_cmd = { "cargo", "run", "--quiet", "-p", "codex-ide-tui" },
     notify = true,
     thread_list_limit = 50,
     project = {
@@ -157,6 +158,8 @@ Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to 
 ## Generic Chat TUI Frontend
 
 The repository includes an experimental provider-neutral terminal chat frontend in `crates/codex-ide-tui`. It is a Rust/Ratatui UI process, not a Codex CLI wrapper and not a Codex app-server backend. The TUI owns transcript rendering, resize handling, scrolling, composer input, status cells, queued input display, and picker overlays; a host such as the current Lua Codex adapter is responsible for backend semantics.
+
+`:CodexChat` and `:CodexToggle` launch this frontend in a Neovim terminal split using the configured chat geometry. The Lua host adapter starts a local bridge, sends visible thread state into the TUI, and routes submit, interrupt, and close intents back to Codex app-server. Override `tui_cmd` if you install or build the TUI binary somewhere else.
 
 Run the frontend in standalone demo mode:
 

@@ -1,6 +1,7 @@
 ---@class CodexConfig
 ---@field codex_cmd string
 ---@field app_server_args string[]
+---@field tui_cmd string[]
 ---@field client_name string
 ---@field client_title string
 ---@field version string
@@ -59,6 +60,7 @@ local M = {}
 M.defaults = {
     codex_cmd = "codex",
     app_server_args = { "app-server", "--listen", "stdio://" },
+    tui_cmd = { "cargo", "run", "--quiet", "-p", "codex-ide-tui" },
     client_name = "codex_nvim",
     client_title = "Codex IDE.nvim",
     version = "0.1.0",

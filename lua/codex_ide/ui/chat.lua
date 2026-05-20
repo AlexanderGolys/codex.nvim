@@ -2,6 +2,7 @@ local thread = require("codex_ide.thread")
 local config = require("codex_ide.config")
 local hl = require("codex_ide.highlights")
 local project = require("codex_ide.project")
+local TuiBridge = require("codex_ide.ui.tui_bridge")
 
 local input_left_padding = 4
 local input_box_height = 3
@@ -10,6 +11,8 @@ local markdown_block_left_padding = 2
 local markdown_block_inner_padding = 2
 local user_block_left_padding = 4
 local user_block_inner_padding = 6
+local source_path = debug.getinfo(1, "S").source:sub(2)
+local plugin_root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(source_path))))
 local feed_namespace = vim.api.nvim_create_namespace("codex_chat_feed")
 local input_namespace = vim.api.nvim_create_namespace("codex_chat_input")
 local scroll_chat_viewport
@@ -52,6 +55,8 @@ local M = {
     bootstrapping = false,
     bootstrap_error = nil,
     hydrating_thread_id = nil,
+    bridge = nil,
+    terminal_job_id = nil,
 }
 
 ---@return table|nil
@@ -1309,6 +1314,162 @@ local function format_item(item, lines, highlights)
     )
 end
 
+---@param item table
+---@return table
+local function tui_entry_for_item(item)
+    if item.type == "userMessage" then
+        return {
+            id = item.id,
+            kind = "message",
+            role = "user",
+            text = table.concat(user_message_lines(item), "\n"),
+            streaming = false,
+        }
+    end
+
+    if item.type == "agentMessage" then
+        return {
+            id = item.id,
+            kind = "message",
+            role = "assistant",
+            text = item.text or "",
+            streaming = false,
+        }
+    end
+
+    return {
+        id = item.id,
+        kind = boxed_item_types[item.type] and "activity" or "notice",
+        title = item_title(item),
+        status = item.status,
+        text = table.concat(boxed_item_lines(item), "\n"),
+        streaming = false,
+    }
+end
+
+---@return table[]
+local function tui_entries()
+    local entries = {}
+    local current = thread.current_thread(M.project_root)
+
+    if current then
+        local status = current.status
+        local status_label = nil
+        if type(status) == "table" then
+            status_label = status.type and tostring(status.type) or vim.inspect(status)
+        elseif status ~= nil then
+            status_label = tostring(status)
+        end
+
+        table.insert(entries, {
+            id = "thread-" .. current.id,
+            kind = "divider",
+            title = current.name or current.preview or current.id,
+            status = status_label,
+            text = "",
+            streaming = false,
+        })
+
+        for _, turn in ipairs(thread.current_turns(M.project_root)) do
+            for _, item in ipairs(turn.items or {}) do
+                if item.id then
+                    table.insert(entries, tui_entry_for_item(item))
+                end
+            end
+        end
+    else
+        local message = "Preparing thread..."
+        if M.bootstrap_error then
+            message = ("Thread bootstrap failed: %s"):format(M.bootstrap_error)
+        end
+
+        table.insert(entries, {
+            id = "bootstrap",
+            kind = "notice",
+            role = "system",
+            title = "Codex IDE",
+            text = message,
+            streaming = M.bootstrapping,
+        })
+    end
+
+    for index, warning in ipairs(thread.state.warnings) do
+        table.insert(entries, {
+            id = "warning-" .. index,
+            kind = "notice",
+            role = "system",
+            title = "Warning",
+            text = warning,
+            streaming = false,
+        })
+    end
+
+    for index, err in ipairs(thread.state.errors) do
+        table.insert(entries, {
+            id = "error-" .. index,
+            kind = "notice",
+            role = "system",
+            title = "Error",
+            text = err.message or vim.inspect(err),
+            streaming = false,
+        })
+    end
+
+    return entries
+end
+
+---@return table
+local function tui_status()
+    local current = thread.current_thread(M.project_root)
+    local thread_id = current and current.id or thread.state.current_thread_id
+    local usage = thread_id and thread.state.token_usage[thread_id] or nil
+    local run_state = "idle"
+    if M.bootstrap_error then
+        run_state = "error"
+    elseif M.bootstrapping then
+        run_state = "preparing"
+    elseif thread.state.current_turn_id then
+        run_state = "running"
+    end
+
+    return {
+        provider = "codex",
+        mode = "chat",
+        state = run_state,
+        model = current_model(current),
+        safety = "app-server",
+        context = context_size(usage),
+        project = vim.fn.fnamemodify(M.project_root or project.current_project() or "", ":t"),
+    }
+end
+
+---@return table
+local function tui_composer()
+    local current = thread.current_thread(M.project_root)
+    return {
+        enabled = current ~= nil and not M.bootstrapping,
+        placeholder = config.get().chat_window.input_placeholder or "Message Codex",
+        mode = "send",
+        modes = { "send", "steer", "queue" },
+    }
+end
+
+---@return table
+local function tui_reset_payload()
+    return {
+        entries = tui_entries(),
+        status = tui_status(),
+        composer = tui_composer(),
+        queue = {},
+    }
+end
+
+local function refresh_tui()
+    if M.bridge then
+        M.bridge:send("reset", tui_reset_payload())
+    end
+end
+
 ---@return string[]
 ---@return string[]
 --- Build chat feed lines and highlight map from current thread state.
@@ -1364,6 +1525,11 @@ end
 ---@param input_override? string
 --- Rebuild the chat buffer and reposition cursor/input highlights.
 function M.refresh(input_override)
+    if M.bridge then
+        refresh_tui()
+        return
+    end
+
     if not M.buf or not vim.api.nvim_buf_is_valid(M.buf) then
         return
     end
@@ -1391,6 +1557,14 @@ end
 
 --- Close visible chat window and clear cached window handle.
 function M.close()
+    if M.bridge then
+        M.bridge:close()
+        M.bridge = nil
+    end
+    if M.terminal_job_id then
+        pcall(vim.fn.jobstop, M.terminal_job_id)
+        M.terminal_job_id = nil
+    end
     if M.scroll_autocmd then
         pcall(vim.api.nvim_del_autocmd, M.scroll_autocmd)
         M.scroll_autocmd = nil
@@ -1478,6 +1652,146 @@ function M.send(prompt)
     M.submit_input()
 end
 
+---@param event table
+local function handle_tui_event(event)
+    local kind = event.kind
+    local payload = event.payload or {}
+
+    if kind == "hello" then
+        refresh_tui()
+        return
+    end
+
+    if kind == "submit" then
+        M.send(payload.text)
+        return
+    end
+
+    if kind == "interrupt" then
+        interrupt()
+        return
+    end
+
+    if kind == "close" then
+        M.close()
+        return
+    end
+
+    if kind == "steer" or kind == "queue_add" then
+        M.bridge:send("notice", {
+            message = ("%s is not wired in the Codex Lua adapter yet."):format(kind),
+        })
+    end
+end
+
+---@return string[]
+local function tui_command()
+    return config.get().tui_cmd
+end
+
+---@param project_root string
+---@return boolean
+local function open_tui(project_root)
+    if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+        if M.bridge and M.terminal_job_id then
+            vim.api.nvim_set_current_win(M.win.win)
+            refresh_tui()
+            return true
+        end
+
+        pcall(vim.api.nvim_win_close, M.win.win, true)
+        M.win = nil
+    end
+
+    local bridge = TuiBridge.new({ on_event = handle_tui_event })
+    local bridge_err = bridge:start()
+    if bridge_err then
+        vim.notify(bridge_err, vim.log.levels.ERROR, { title = "codex-ide.nvim" })
+        return false
+    end
+
+    M.bridge = bridge
+    M.buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[M.buf].bufhidden = "wipe"
+    vim.bo[M.buf].filetype = "codex-ide-tui"
+
+    local maps = chat_keymaps()
+    local window = config.get().chat_window
+    local position = normalized_position(window.position)
+    M.win = open_chat_window(window, position, maps)
+
+    if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+        apply_window_geometry(M.win.win, window, position)
+        vim.wo[M.win.win].number = false
+        vim.wo[M.win.win].relativenumber = false
+        vim.wo[M.win.win].foldcolumn = "0"
+        vim.wo[M.win.win].statuscolumn = ""
+    end
+
+    local command = tui_command()
+    if type(command) ~= "table" or #command == 0 then
+        bridge:close()
+        M.bridge = nil
+        vim.notify("codex-ide.nvim tui_cmd must be a non-empty command list", vim.log.levels.ERROR, {
+            title = "codex-ide.nvim",
+        })
+        return false
+    end
+
+    local env = {
+        CODEX_IDE_BRIDGE_HOST = "127.0.0.1",
+        CODEX_IDE_BRIDGE_PORT = tostring(bridge.port),
+    }
+
+    local previous_win = vim.api.nvim_get_current_win()
+    if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+        vim.api.nvim_set_current_win(M.win.win)
+    end
+
+    M.terminal_job_id = vim.fn.termopen(command, {
+        env = env,
+        cwd = plugin_root,
+        on_exit = function(_, code)
+            vim.schedule(function()
+                if M.bridge then
+                    M.bridge:close()
+                    M.bridge = nil
+                end
+                M.terminal_job_id = nil
+                if code ~= 0 then
+                    vim.notify(("Codex TUI exited with code %s"):format(code), vim.log.levels.WARN, {
+                        title = "codex-ide.nvim",
+                    })
+                end
+            end)
+        end,
+    })
+
+    if window.enter == false and vim.api.nvim_win_is_valid(previous_win) then
+        vim.api.nvim_set_current_win(previous_win)
+    end
+
+    if M.terminal_job_id <= 0 then
+        bridge:close()
+        M.bridge = nil
+        vim.notify("failed to start Codex TUI terminal job", vim.log.levels.ERROR, { title = "codex-ide.nvim" })
+        return false
+    end
+
+    if window.enter ~= false then
+        vim.cmd("startinsert")
+    end
+    refresh_tui()
+
+    if not thread.current_thread(project_root) and not M.bootstrapping then
+        M._bootstrap_thread(project_root)
+    elseif thread.current_thread(project_root) then
+        M._hydrate_current_thread(project_root)
+    end
+
+    return true
+end
+
 ---@param project_root string
 --- Load all turns for the selected thread so the chat buffer contains history.
 function M._hydrate_current_thread(project_root)
@@ -1509,6 +1823,10 @@ function M.open()
     local current = thread.current_thread(project_root)
     if not current then
         M.bootstrap_error = nil
+    end
+
+    if open_tui(project_root) then
+        return
     end
 
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
