@@ -57,6 +57,7 @@ local M = {
     hydrating_thread_id = nil,
     bridge = nil,
     terminal_job_id = nil,
+    tui_snapshot = nil,
 }
 
 ---@return table|nil
@@ -1464,9 +1465,101 @@ local function tui_reset_payload()
     }
 end
 
-local function refresh_tui()
+---@param entries table[]
+---@return table<string, table>
+---@return string[]
+local function index_tui_entries(entries)
+    local by_id = {}
+    local order = {}
+    for _, entry in ipairs(entries) do
+        if entry.id then
+            by_id[entry.id] = entry
+            table.insert(order, entry.id)
+        end
+    end
+    return by_id, order
+end
+
+---@param prefix string[]
+---@param values string[]
+---@return boolean
+local function starts_with_order(prefix, values)
+    if #prefix > #values then
+        return false
+    end
+
+    for index, value in ipairs(prefix) do
+        if values[index] ~= value then
+            return false
+        end
+    end
+
+    return true
+end
+
+---@param current table
+---@param previous table
+local function patch_tui_entries(current, previous)
+    local current_by_id, current_order = index_tui_entries(current.entries)
+    local previous_by_id, previous_order = index_tui_entries(previous.entries)
+
+    if not starts_with_order(previous_order, current_order) then
+        M.bridge:send("reset", current)
+        return
+    end
+
+    for id in pairs(previous_by_id) do
+        if not current_by_id[id] then
+            M.bridge:send("reset", current)
+            return
+        end
+    end
+
+    for _, entry in ipairs(current.entries) do
+        local previous_entry = previous_by_id[entry.id]
+        if not previous_entry then
+            M.bridge:send("entry_append", entry)
+        elseif not vim.deep_equal(entry, previous_entry) then
+            if
+                previous_entry.kind ~= entry.kind
+                or previous_entry.role ~= entry.role
+                or (previous_entry.title and not entry.title)
+                or (previous_entry.status and not entry.status)
+            then
+                M.bridge:send("reset", current)
+                return
+            end
+
+            M.bridge:send("entry_patch", {
+                id = entry.id,
+                title = entry.title,
+                status = entry.status,
+                text = entry.text,
+                streaming = entry.streaming,
+            })
+        end
+    end
+end
+
+---@param force_reset? boolean
+local function refresh_tui(force_reset)
     if M.bridge then
-        M.bridge:send("reset", tui_reset_payload())
+        local payload = tui_reset_payload()
+        if force_reset or not M.tui_snapshot then
+            M.bridge:send("reset", payload)
+        else
+            patch_tui_entries(payload, M.tui_snapshot)
+            if not vim.deep_equal(payload.status, M.tui_snapshot.status) then
+                M.bridge:send("status_set", payload.status)
+            end
+            if not vim.deep_equal(payload.composer, M.tui_snapshot.composer) then
+                M.bridge:send("composer_set", payload.composer)
+            end
+            if not vim.deep_equal(payload.queue, M.tui_snapshot.queue) then
+                M.bridge:send("queue_set", payload.queue)
+            end
+        end
+        M.tui_snapshot = vim.deepcopy(payload)
     end
 end
 
@@ -1584,6 +1677,7 @@ function M.close()
     M.last_scroll_top = nil
     M.protected_lines = nil
     M.input_line = nil
+    M.tui_snapshot = nil
 
     if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
         M.win = nil
@@ -1658,7 +1752,7 @@ local function handle_tui_event(event)
     local payload = event.payload or {}
 
     if kind == "hello" then
-        refresh_tui()
+        refresh_tui(true)
         return
     end
 
@@ -1701,6 +1795,7 @@ local function open_tui(project_root)
 
         pcall(vim.api.nvim_win_close, M.win.win, true)
         M.win = nil
+        M.tui_snapshot = nil
     end
 
     local bridge = TuiBridge.new({ on_event = handle_tui_event })
@@ -1758,6 +1853,7 @@ local function open_tui(project_root)
                     M.bridge = nil
                 end
                 M.terminal_job_id = nil
+                M.tui_snapshot = nil
                 if code ~= 0 then
                     vim.notify(("Codex TUI exited with code %s"):format(code), vim.log.levels.WARN, {
                         title = "codex-ide.nvim",
@@ -1781,7 +1877,7 @@ local function open_tui(project_root)
     if window.enter ~= false then
         vim.cmd("startinsert")
     end
-    refresh_tui()
+    refresh_tui(true)
 
     if not thread.current_thread(project_root) and not M.bootstrapping then
         M._bootstrap_thread(project_root)
