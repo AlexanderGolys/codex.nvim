@@ -25,46 +25,49 @@
 ---@field specs table<string, CodexHighlightSpec>
 local M = {}
 
-local NORMAL_FG = { from = "Normal", attr = "fg" }
-local NORMAL_BG = { from = "Normal", attr = "bg" }
-local COMMENT_FG = { from = "Comment", attr = "fg" }
-local TITLE_FG = { from = "Title", attr = "fg" }
-local CHAT_INPUT_BG = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = -0.16 }
-local CHAT_ITEM_BG = { from = { "NormalFloat", "Normal" }, attr = "bg", adjust = 0.08 }
+local Normal = {
+    fg = { from = "Folded", attr = "fg" },
+    bg = { from = "Folded", attr = "bg" }
+}
+local Comment = {
+    fg = { from = "Comment", attr = "fg" }
+}
+local Title = {
+    fg = { from = "Title", attr = "fg" }
+}
+local ChatInput = {
+    bg = { from = { "NormalFloat", "Folded" }, attr = "bg", adjust = -0.16 }
+}
+local ChatItem = {
+    bg = { from = { "NormalFloat", "Folded" }, attr = "bg", adjust = 0.08 }
+}
 
 M.specs = {
-    CodexChatNormal = {
-        fg = NORMAL_FG,
-        bg = NORMAL_BG,
-    },
-    CodexChatInput = {
-        bg = CHAT_INPUT_BG,
-    },
+    CodexChatNormal = Normal,
+    CodexChatInput = ChatInput,
     CodexChatInputText = {
-        fg = NORMAL_FG,
-        bg = CHAT_INPUT_BG,
+        fg = Normal.fg,
+        bg = ChatInput.bg,
     },
     CodexChatInputPlaceholder = {
-        fg = COMMENT_FG,
-        bg = CHAT_INPUT_BG,
+        fg = Comment.fg,
+        bg = ChatInput.bg,
     },
     CodexChatUserMessage = {
-        link = "Normal",
+        link = "Folded",
     },
     CodexChatUserMessageTitle = {
-        link = "Normal",
+        link = "Folded",
     },
-    CodexChatItem = {
-        bg = CHAT_ITEM_BG,
-    },
+    CodexChatItem = ChatItem,
     CodexChatItemTitle = {
-        fg = TITLE_FG,
-        bg = CHAT_ITEM_BG,
+        fg = Title.fg,
+        bg = ChatItem.bg,
         bold = true,
     },
     CodexChatItemMuted = {
-        fg = COMMENT_FG,
-        bg = CHAT_ITEM_BG,
+        fg = Comment.fg,
+        bg = ChatItem.bg,
     },
     CodexFloatBorder = {
         link = "FloatBorder",
@@ -93,15 +96,14 @@ local HIGHLIGHT_COPY_KEYS = {
 ---@return table
 --- Read one existing highlight group without following links.
 local function get_hl(name)
-    if type(name) ~= "string" or name == "" then
-        return {}
-    end
+
+    assert(type(name) == "string" and name ~= "", "only named hl groups supported")
 
     local ok, value = pcall(vim.api.nvim_get_hl, 0, { name = name, link = false })
     if ok then
         return value
     end
-
+    assert(ok, "failed to get hl group: " .. name)
     return {}
 end
 
