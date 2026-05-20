@@ -44,6 +44,7 @@ local M = {
     scroll_autocmd = nil,
     resize_autocmd = nil,
     edit_autocmd = nil,
+    style_autocmd = nil,
     last_scroll_top = nil,
     rendering = false,
     protected_lines = nil,
@@ -188,6 +189,19 @@ local function apply_chat_window_options(win)
     vim.wo[win].statuscolumn = ""
     vim.wo[win].statusline = " "
     vim.wo[win].winbar = " "
+end
+
+---@param win integer
+--- Remove chat-local chrome from a window once it stops showing the chat buffer.
+local function reset_chat_window_style(win)
+    if not vim.api.nvim_win_is_valid(win) then
+        return
+    end
+
+    vim.wo[win].winhighlight = ""
+    vim.wo[win].winblend = 0
+    vim.wo[win].statusline = ""
+    vim.wo[win].winbar = ""
 end
 
 ---@return CodexChatKeymapsConfig|false
@@ -1389,6 +1403,10 @@ function M.close()
         pcall(vim.api.nvim_del_autocmd, M.resize_autocmd)
         M.resize_autocmd = nil
     end
+    if M.style_autocmd then
+        pcall(vim.api.nvim_del_autocmd, M.style_autocmd)
+        M.style_autocmd = nil
+    end
     M.last_scroll_top = nil
     M.protected_lines = nil
     M.input_line = nil
@@ -1554,6 +1572,23 @@ function M.open()
             buffer = M.buf,
             -- Revert edits outside the prompt input line.
             callback = restore_protected_regions,
+        })
+        if M.style_autocmd then
+            pcall(vim.api.nvim_del_autocmd, M.style_autocmd)
+        end
+        M.style_autocmd = vim.api.nvim_create_autocmd("BufWinLeave", {
+            buffer = M.buf,
+            once = true,
+            callback = function()
+                local chat_win = M.win and M.win.win
+                M.win = nil
+                M.style_autocmd = nil
+                vim.schedule(function()
+                    if chat_win and vim.api.nvim_win_is_valid(chat_win) and vim.api.nvim_win_get_buf(chat_win) ~= M.buf then
+                        reset_chat_window_style(chat_win)
+                    end
+                end)
+            end,
         })
     end
 

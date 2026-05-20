@@ -16,3 +16,4 @@
 /.repro/
 /.tests/
 /coverage/
+/target/

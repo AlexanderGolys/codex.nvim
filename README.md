@@ -154,6 +154,18 @@ Alternatively, set `integrations.lualine = true` in `codex_ide.setup(...)` when 
 
 Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults. `keymaps.toggle_chat` is registered in normal, insert, and terminal mode so the same mapping can toggle chat from editor and terminal contexts.
 
+## Generic Chat TUI Frontend
+
+The repository includes an experimental provider-neutral terminal chat frontend in `crates/codex-ide-tui`. It is a Rust/Ratatui UI process, not a Codex CLI wrapper and not a Codex app-server backend. The TUI owns transcript rendering, resize handling, scrolling, composer input, status cells, queued input display, and picker overlays; a host such as the current Lua Codex adapter is responsible for backend semantics.
+
+Run the frontend in standalone demo mode:
+
+```sh
+cargo run -p codex-ide-tui
+```
+
+When driven by a host, the TUI connects to a newline-delimited JSON bridge using `CODEX_IDE_BRIDGE_HOST`, `CODEX_IDE_BRIDGE_PORT`, and optional `CODEX_IDE_BRIDGE_TOKEN`. The protocol carries generic UI events such as `entry_append`, `entry_patch`, `status_set`, `composer_set`, `queue_patch`, and `picker_open`; user intent flows back as `submit`, `steer`, `queue_add`, `interrupt`, `pick`, and `close`.
+
 Use `:CodexDebug` to open a read-only debug summary for the current Neovim-side Codex state. It shows transport status, detected project root, selected thread and turn ids, chat window state, model and token metadata when known, and renders structured snapshots inside fenced code blocks. Use `:CodexDebugHistory` for the raw thread-history panel with the stored thread, turn, item, diff, warning, and error maps. Press `r` inside either panel to refresh, `h` in the summary panel to jump to history, `s` in the history panel to go back, or `q` to close.
 
 Project detection defaults to: current buffer LSP root, then git root, then configured `project.root_markers`, then process `cwd` as a final fallback. Thread context is project-scoped, so one Neovim instance can keep separate active Codex threads for multiple projects at once.

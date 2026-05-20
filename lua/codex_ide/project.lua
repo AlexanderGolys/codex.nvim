@@ -45,7 +45,7 @@ local function git_root(bufnr)
         return nil
     end
 
-    local root = Snacks.git.get_root(start) or vim.fs.root(start, ".git")
+    local root = Snacks.git.get_root(start)
     if root and root ~= "" then
         return root
     end
@@ -80,14 +80,10 @@ end
 ---@param path string|nil
 ---@return string|nil
 local function normalize_path(path)
-    if not path or path == "" then
-        return nil
-    end
+    if not path or path == "" then return nil end
 
     local normalized = vim.fs.normalize(path)
-    if normalized == "" then
-        return nil
-    end
+    if normalized == "" then return nil end
 
     return normalized
 end
@@ -119,8 +115,8 @@ end
 ---@param project_root string|nil
 ---@return string
 function M.display_name(project_root)
-    if not project_root or project_root == "" then
-        return "(unknown project)"
+    if not project_root or project_root == "" or project_root == "~" then
+        return "No active project"
     end
 
     local tail = vim.fs.basename(project_root)

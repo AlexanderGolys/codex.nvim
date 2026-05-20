@@ -1,5 +1,4 @@
 local M = {}
-local project = require("codex_ide.project")
 local did_setup = false
 
 --- Show a Vim notification for an error in one consistent style.
@@ -54,7 +53,7 @@ function M.setup(root)
 
     -- Resolve project root at call time so commands follow buffer context.
     local function current_project_root()
-        return project.current_project()
+        return require("codex_ide.project").current_project()
     end
 
     -- Start the app-server and report initialization result or error.
@@ -77,12 +76,16 @@ function M.setup(root)
     -- Stop the running app-server.
     vim.api.nvim_create_user_command("CodexStop", function()
         root.stop()
-        vim.notify("Codex app-server stopped", vim.log.levels.INFO, { title = "codex-ide.nvim" })
+        vim.notify("Codex app-server stopped",
+            vim.log.levels.INFO,
+            { title = "codex-ide.nvim" })
     end, { desc = "Stop the Codex app-server" })
 
     -- Inspect the current app-server status in a popup log.
     vim.api.nvim_create_user_command("CodexStatus", function()
-        vim.notify(vim.inspect(root.status()), vim.log.levels.INFO, { title = "codex-ide.nvim" })
+        vim.notify(vim.inspect(root.status()),
+            vim.log.levels.INFO,
+            { title = "codex-ide.nvim" })
     end, { desc = "Show Codex app-server client status" })
 
     -- Open a state snapshot panel for debugging app/client/chat state.
@@ -95,17 +98,18 @@ function M.setup(root)
         root.debug().open_history(root)
     end, { desc = "Open the Codex raw history panel" })
 
-    -- Open the chat panel.
-    vim.api.nvim_create_user_command("CodexChat", function()
-        root.chat().open()
-    end, { desc = "Open the Codex chat surface" })
-
     -- Toggle the chat panel.
     vim.api.nvim_create_user_command("CodexToggle", function()
         root.chat().toggle()
     end, { desc = "Toggle the Codex chat surface" })
 
+    -- Compatibility alias: open the chat without toggling it closed.
+    vim.api.nvim_create_user_command("CodexChat", function()
+        root.chat().open()
+    end, { desc = "Open the Codex chat surface" })
+
     local keymaps = require("codex_ide.config").get().keymaps
+
     if keymaps ~= false and keymaps.toggle_chat then
         local mappings = { keymaps.toggle_chat }
         local alias = localleader_alias(keymaps.toggle_chat)
