@@ -42,6 +42,30 @@ local function thread_picker_label(item)
         or "Untitled thread"
 end
 
+---@param callback fun(): nil
+local function with_context_error(callback)
+    local ok, err = pcall(callback)
+    if not ok then
+        notify_error({ message = err })
+    end
+end
+
+---@param root table
+---@param project_root string
+---@param items CodexItemRecord[]
+---@param on_success fun(): nil
+local function start_context_turn(root, project_root, items, on_success)
+    root.thread().start_turn(items, { project_root = project_root }, function(err)
+        if err then
+            notify_error(err)
+            return
+        end
+
+        root.chat().open()
+        on_success()
+    end)
+end
+
 --- Register plugin commands and keymaps once for user workflows.
 ---@param root table
 function M.setup(root)
@@ -165,6 +189,59 @@ function M.setup(root)
     end, {
         nargs = "*",
         desc = "Send a prompt to the current Codex thread",
+    })
+
+    -- Attach the current file as text context and optionally add a prompt.
+    vim.api.nvim_create_user_command("CodexAttachFile", function(command)
+        with_context_error(function()
+            local project_root = current_project_root()
+            root.thread().set_current_project(project_root)
+            local context = require("codex_ide.context").current_file_items({
+                prompt = command.args,
+            })
+
+            start_context_turn(root, project_root, context.items, function()
+                vim.notify(
+                    ("Attached file: %s"):format(vim.fn.fnamemodify(context.path, ":~:.")),
+                    vim.log.levels.INFO,
+                    { title = "codex-ide.nvim" }
+                )
+            end)
+        end)
+    end, {
+        nargs = "*",
+        desc = "Attach the current file to Codex, optionally with a prompt",
+    })
+
+    -- Attach a line range as text context and optionally add a prompt.
+    vim.api.nvim_create_user_command("CodexAttachSelection", function(command)
+        with_context_error(function()
+            local project_root = current_project_root()
+            root.thread().set_current_project(project_root)
+            local context = require("codex_ide.context").selection_items({
+                prompt = command.args,
+                range = {
+                    start_line = command.line1,
+                    end_line = command.line2,
+                },
+            })
+
+            start_context_turn(root, project_root, context.items, function()
+                vim.notify(
+                    ("Attached selection: %s:%d-%d"):format(
+                        vim.fn.fnamemodify(context.path, ":~:."),
+                        context.start_line,
+                        context.end_line
+                    ),
+                    vim.log.levels.INFO,
+                    { title = "codex-ide.nvim" }
+                )
+            end)
+        end)
+    end, {
+        nargs = "*",
+        range = true,
+        desc = "Attach the selected line range to Codex, optionally with a prompt",
     })
 
     -- Interrupt currently active turn for the active project context.

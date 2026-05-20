@@ -84,8 +84,8 @@ end-to-end IDE flows. Chat polish can come later.
   - refine open Codex panel behavior
   - refine start new chat/thread behavior
   - refine resume thread behavior
-  - attach current file
-  - attach visual selection
+  - Done: attach current file
+  - Done: attach visual selection
   - implement selected TODO
   - review current changes
 - Add model selection through `model/list`.
@@ -237,7 +237,7 @@ The current plugin can:
 - Done: `lua/codex_ide/transport.lua`: app-server process and JSON-RPC transport.
 - Done: `lua/codex_ide/client.lua`: app-server method wrappers and event dispatch.
 - Done: `lua/codex_ide/thread.lua`: thread state and thread operations.
-- Remaining: `lua/codex_ide/context.lua`: current file and visual selection attachment.
+- Done: `lua/codex_ide/context.lua`: current file and visual selection attachment.
 - Remaining: `lua/codex_ide/review.lua`: review entry points.
 - Remaining: `lua/codex_ide/approval.lua`: approval request handling.
 - Remaining: `lua/codex_ide/ui/init.lua`: UI coordination.
@@ -261,8 +261,8 @@ codex app-server generate-json-schema --experimental --out /tmp/codex-schema
   - Done: stream assistant response
   - Done: list threads
   - Partial: resume/read a thread
-  - Remaining: attach current file
-  - Remaining: attach visual selection
+  - Done: attach current file
+  - Done: attach visual selection
   - Done: interrupt a turn
   - Remaining: start review
   - Remaining: answer an approval request

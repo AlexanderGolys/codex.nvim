@@ -55,6 +55,11 @@ function M.chat()
     return require("codex_ide.ui.chat")
 end
 
+--- Access context attachment helpers.
+function M.context()
+    return require("codex_ide.context")
+end
+
 --- Access debug state panel module.
 function M.debug()
     return require("codex_ide.ui.debug")
