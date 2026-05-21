@@ -178,6 +178,28 @@ M.state = {
 ---@type function[]
 M.listeners = {}
 
+---@param value any
+---@return any
+local function sanitize_protocol_value(value)
+    if value == vim.NIL then
+        return nil
+    end
+
+    if type(value) ~= "table" then
+        return value
+    end
+
+    local sanitized = {}
+    for key, child in pairs(value) do
+        local sanitized_child = sanitize_protocol_value(child)
+        if sanitized_child ~= nil then
+            sanitized[key] = sanitized_child
+        end
+    end
+
+    return sanitized
+end
+
 --- Extract a usable project root path from a user-supplied object.
 ---@param project_root string|CodexProjectRootLike|nil
 ---@return string|nil
@@ -290,6 +312,18 @@ local function describe_rpc_error(method, err)
     end
 
     return ("%s failed"):format(method)
+end
+
+---@param err CodexError|string|nil
+---@return boolean
+local function is_unmaterialized_thread_error(err)
+    local message = type(err) == "table" and err.message or err
+    if type(message) ~= "string" then
+        return false
+    end
+
+    return message:find("not materialized yet", 1, true) ~= nil
+        or message:find("before first user message", 1, true) ~= nil
 end
 
 --- Return a bootstrapable thread and a useful error when selection cannot be derived.
@@ -464,6 +498,11 @@ function M._upsert_thread(thread)
         return
     end
 
+    thread = sanitize_protocol_value(thread)
+    if not thread.id then
+        return
+    end
+
     M._remember_thread_project(thread)
     M.state.threads[thread.id] = vim.tbl_deep_extend("force", M.state.threads[thread.id] or {}, thread)
     M.state.turns[thread.id] = M.state.turns[thread.id] or {}
@@ -481,6 +520,11 @@ function M._upsert_turn(thread_id, turn)
         return
     end
 
+    turn = sanitize_protocol_value(turn)
+    if not turn.id then
+        return
+    end
+
     M.state.turns[thread_id] = M.state.turns[thread_id] or {}
     M.state.turns[thread_id][turn.id] = vim.tbl_deep_extend("force", M.state.turns[thread_id][turn.id] or {}, turn)
 
@@ -495,6 +539,11 @@ end
 ---@param item CodexItemRecord|nil
 function M._upsert_item(thread_id, turn_id, item)
     if not item or not item.id then
+        return
+    end
+
+    item = sanitize_protocol_value(item)
+    if not item.id then
         return
     end
 
@@ -532,7 +581,7 @@ function M._ensure_item(item_id, item_type, fields)
     item = vim.tbl_extend("force", {
         id = item_id,
         type = item_type,
-    }, fields or {})
+    }, sanitize_protocol_value(fields) or {})
     M.state.items[item_id] = item
     return item
 end
@@ -564,7 +613,7 @@ function M._register_notifications()
     client:on_notification("thread/status/changed", function(params)
         local thread_obj = M.state.threads[params.threadId]
         if thread_obj then
-            thread_obj.status = params.status
+            thread_obj.status = sanitize_protocol_value(params.status)
         end
         M._emit()
     end)
@@ -572,7 +621,7 @@ function M._register_notifications()
     -- Update token usage counters for status and context rendering.
     ---@param params CodexThreadTokenUsageParams
     client:on_notification("thread/tokenUsage/updated", function(params)
-        M.state.token_usage[params.threadId] = params.tokenUsage
+        M.state.token_usage[params.threadId] = sanitize_protocol_value(params.tokenUsage)
         M._emit()
     end)
 
@@ -623,7 +672,7 @@ function M._register_notifications()
     ---@param params CodexItemDeltaParams
     client:on_notification("item/agentMessage/delta", function(params)
         local item = M._ensure_item(params.itemId, "agentMessage", { text = "" })
-        item.text = (item.text or "") .. (params.delta or "")
+        item.text = (item.text or "") .. (sanitize_protocol_value(params.delta) or "")
         M._upsert_item(params.threadId, params.turnId, item)
         M._emit()
     end)
@@ -632,7 +681,7 @@ function M._register_notifications()
     ---@param params CodexItemDeltaParams
     client:on_notification("item/plan/delta", function(params)
         local item = M._ensure_item(params.itemId, "plan", { text = "" })
-        item.text = (item.text or "") .. (params.delta or "")
+        item.text = (item.text or "") .. (sanitize_protocol_value(params.delta) or "")
         M._upsert_item(params.threadId, params.turnId, item)
         M._emit()
     end)
@@ -640,6 +689,7 @@ function M._register_notifications()
     -- Capture server warnings for surface rendering and troubleshooting.
     ---@param params CodexWarningParams
     client:on_notification("warning", function(params)
+        params = sanitize_protocol_value(params) or {}
         table.insert(M.state.warnings, params.message or vim.inspect(params))
         M._emit()
     end)
@@ -647,7 +697,7 @@ function M._register_notifications()
     -- Capture server errors for surface rendering and troubleshooting.
     ---@param params CodexError
     client:on_notification("error", function(params)
-        table.insert(M.state.errors, params)
+        table.insert(M.state.errors, sanitize_protocol_value(params) or {})
         M._emit()
     end)
 end
@@ -979,8 +1029,8 @@ function M.read_thread(thread_id, opts, callback)
             return
         end
 
-        -- Fetch thread metadata, then page the full turn history into local cache.
-        M.client:request("thread/read", { threadId = thread_id, includeTurns = true }, function(request_err, result)
+        -- Fetch thread metadata, then page persisted turn history into local cache.
+        M.client:request("thread/read", { threadId = thread_id }, function(request_err, result)
             local thread_obj = result_thread(result)
             if not request_err and thread_obj then
                 M._upsert_thread(thread_obj)
@@ -997,6 +1047,11 @@ function M.read_thread(thread_id, opts, callback)
                 local thread_id_for_history = thread_obj.id or result_thread_id(result) or thread_id
                 if thread_id_for_history then
                     M.list_thread_turns(thread_id_for_history, { project_root = root }, function(list_err, list_result)
+                        if is_unmaterialized_thread_error(list_err) then
+                            list_err = nil
+                            list_result = { data = {} }
+                        end
+
                         if not list_err and list_result and type(list_result.data) == "table" then
                             local stored_thread = M.state.threads[thread_id_for_history]
                             if stored_thread then
@@ -1066,6 +1121,13 @@ function M.list_thread_turns(thread_id, opts, callback)
             -- Request one page of turn history and continue until the server reports exhaustion.
             M.client:request("thread/turns/list", request, function(request_err, result)
                 if request_err then
+                    if is_unmaterialized_thread_error(request_err) then
+                        if callback then
+                            callback(nil, { data = {} })
+                        end
+                        return
+                    end
+
                     if callback then
                         callback(request_err, nil)
                     end
@@ -1127,6 +1189,9 @@ function M.start_turn(input, opts, callback)
             input = items,
         })
         request.project_root = nil
+        if root ~= "" and not request.cwd then
+            request.cwd = root
+        end
 
         -- Send the request and sync local state with the returned turn.
         -- Kick off a turn request for the prepared thread.

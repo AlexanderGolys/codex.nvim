@@ -122,6 +122,17 @@ impl Default for ComposerState {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CompletionItem {
+    pub label: String,
+    #[serde(default)]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub insert_text: Option<String>,
+    #[serde(default)]
+    pub value: Value,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ComposerMode {
@@ -182,6 +193,8 @@ pub struct ResetPayload {
     pub queue: Vec<QueueItem>,
     #[serde(default)]
     pub picker: Option<Picker>,
+    #[serde(default)]
+    pub completions: Vec<CompletionItem>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -203,6 +216,7 @@ pub enum HostEvent {
     EntryRemove(EntryIdPayload),
     StatusSet(StatusState),
     ComposerSet(ComposerState),
+    CompletionsSet(Vec<CompletionItem>),
     QueueSet(Vec<QueueItem>),
     QueuePatch(Vec<QueueItem>),
     PickerOpen(Picker),
@@ -220,6 +234,7 @@ impl HostEvent {
             "entry_remove" => Some(Self::EntryRemove(serde_json::from_value(raw.payload)?)),
             "status_set" => Some(Self::StatusSet(serde_json::from_value(raw.payload)?)),
             "composer_set" => Some(Self::ComposerSet(serde_json::from_value(raw.payload)?)),
+            "completions_set" => Some(Self::CompletionsSet(serde_json::from_value(raw.payload)?)),
             "queue_set" => Some(Self::QueueSet(serde_json::from_value(raw.payload)?)),
             "queue_patch" => Some(Self::QueuePatch(serde_json::from_value(raw.payload)?)),
             "picker_open" => Some(Self::PickerOpen(serde_json::from_value(raw.payload)?)),
@@ -289,6 +304,7 @@ impl ClientEvent {
                 "composer_modes".to_string(),
                 "queue".to_string(),
                 "picker".to_string(),
+                "static_completions".to_string(),
                 "statusline".to_string(),
             ],
         })

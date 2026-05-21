@@ -6,11 +6,13 @@
 
 use crate::input::InputEvent;
 use crate::protocol::{
-    ClientEvent, ComposerMode, ComposerState, Entry, EntryKind, EntryPatch, HostEvent, MessageRole,
-    NoticePayload, Picker, QueueItem, StatusState, TextPayload,
+    ClientEvent, CompletionItem, ComposerMode, ComposerState, Entry, EntryKind, EntryPatch,
+    HostEvent, MessageRole, NoticePayload, Picker, QueueItem, StatusState, TextPayload,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tui_textarea::TextArea;
+use tui_textarea::{CursorMove, TextArea};
+
+const MAX_COMPLETION_MATCHES: usize = 5;
 
 pub struct App {
     /// Visible transcript entries in display order.
@@ -23,6 +25,10 @@ pub struct App {
     pub queue: Vec<QueueItem>,
     /// Optional host-driven picker overlay.
     pub picker: Option<Picker>,
+    /// Static host-provided completion candidates for composer tokens.
+    pub completions: Vec<CompletionItem>,
+    /// Selected row inside the currently visible completion list.
+    pub completion_selected: usize,
     /// Editable composer widget.
     pub textarea: TextArea<'static>,
     /// Current transcript scroll offset.
@@ -45,6 +51,8 @@ impl App {
             composer: ComposerState::default(),
             queue: Vec::new(),
             picker: None,
+            completions: Vec::new(),
+            completion_selected: 0,
             textarea,
             scroll: 0,
             follow_bottom: true,
@@ -103,6 +111,8 @@ impl App {
                 self.composer = payload.composer;
                 self.queue = payload.queue;
                 self.picker = payload.picker;
+                self.completions = payload.completions;
+                self.completion_selected = 0;
                 self.sync_textarea_placeholder();
                 self.follow_bottom = true;
             }
@@ -123,6 +133,10 @@ impl App {
             HostEvent::ComposerSet(composer) => {
                 self.composer = composer;
                 self.sync_textarea_placeholder();
+            }
+            HostEvent::CompletionsSet(completions) => {
+                self.completions = completions;
+                self.completion_selected = 0;
             }
             HostEvent::QueueSet(queue) | HostEvent::QueuePatch(queue) => {
                 self.queue = queue;
@@ -190,6 +204,10 @@ impl App {
             return None;
         }
 
+        if self.handle_completion_key(key) {
+            return None;
+        }
+
         match key.code {
             KeyCode::Enter => self.submit_current_text(),
             KeyCode::Esc => {
@@ -207,7 +225,9 @@ impl App {
             }
             _ => {
                 if self.composer.enabled {
-                    self.textarea.input(key);
+                    if self.textarea.input(key) {
+                        self.completion_selected = 0;
+                    }
                 }
                 None
             }
@@ -273,6 +293,121 @@ impl App {
             _ => return false,
         };
         true
+    }
+
+    /// Let static composer completions handle selection keys when an `@...` token is active.
+    fn handle_completion_key(&mut self, key: KeyEvent) -> bool {
+        let matches = self.completion_matches();
+        if matches.is_empty() {
+            return false;
+        }
+
+        match key.code {
+            KeyCode::Tab => {
+                self.accept_completion(&matches);
+                true
+            }
+            KeyCode::Down if key.modifiers.is_empty() || key.modifiers == KeyModifiers::CONTROL => {
+                self.completion_selected = (self.completion_selected + 1) % matches.len();
+                true
+            }
+            KeyCode::Up if key.modifiers.is_empty() || key.modifiers == KeyModifiers::CONTROL => {
+                self.completion_selected =
+                    (self.completion_selected + matches.len() - 1) % matches.len();
+                true
+            }
+            KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => {
+                self.completion_selected = (self.completion_selected + 1) % matches.len();
+                true
+            }
+            KeyCode::Char('p') if key.modifiers == KeyModifiers::CONTROL => {
+                self.completion_selected =
+                    (self.completion_selected + matches.len() - 1) % matches.len();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn accept_completion(&mut self, matches: &[CompletionItem]) {
+        let Some(token) = self.completion_token() else {
+            return;
+        };
+        let Some(item) = matches.get(self.completion_selected.min(matches.len() - 1)) else {
+            return;
+        };
+        let replacement = item
+            .insert_text
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .unwrap_or(item.label.as_str());
+
+        for _ in 0..token.chars().count() {
+            self.textarea.move_cursor(CursorMove::Back);
+        }
+        self.textarea.delete_str(token.chars().count());
+        self.textarea.insert_str(format!("@{replacement}"));
+        self.completion_selected = 0;
+    }
+
+    /// Return the current `@...` token immediately before the cursor.
+    fn completion_token(&self) -> Option<String> {
+        if !self.composer.enabled || self.completions.is_empty() {
+            return None;
+        }
+
+        let (row, col) = self.textarea.cursor();
+        let line = self.textarea.lines().get(row)?;
+        let before_cursor = line.chars().take(col).collect::<String>();
+        let token_start = before_cursor
+            .char_indices()
+            .rev()
+            .find_map(|(index, ch)| ch.is_whitespace().then_some(index + ch.len_utf8()))
+            .unwrap_or(0);
+        let token = &before_cursor[token_start..];
+        if token.starts_with('@') && token.len() > 1 {
+            Some(token.to_string())
+        } else {
+            None
+        }
+    }
+
+    /// Return a small static match list for the active `@...` token.
+    pub fn completion_matches(&self) -> Vec<CompletionItem> {
+        let Some(token) = self.completion_token() else {
+            return Vec::new();
+        };
+        let query = token.trim_start_matches('@').to_lowercase();
+        if query.is_empty() {
+            return Vec::new();
+        }
+
+        let mut matches = self
+            .completions
+            .iter()
+            .filter_map(|item| {
+                let label = item.label.to_lowercase();
+                let score = if label.starts_with(&query) {
+                    Some(0usize)
+                } else if label.contains(&query) {
+                    Some(1usize)
+                } else {
+                    None
+                }?;
+                Some((score, item.label.len(), item.clone()))
+            })
+            .collect::<Vec<_>>();
+        matches.sort_by(|left, right| {
+            left.0
+                .cmp(&right.0)
+                .then(left.1.cmp(&right.1))
+                .then(left.2.label.cmp(&right.2.label))
+        });
+        matches
+            .into_iter()
+            .take(MAX_COMPLETION_MATCHES)
+            .map(|(_, _, item)| item)
+            .collect()
     }
 
     /// Turn the current draft into the intent selected by the active composer mode.
@@ -348,6 +483,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::protocol::{EntryIdPayload, HostEvent};
+    use serde_json::json;
 
     #[test]
     fn patch_appends_streaming_text() {
@@ -386,5 +522,44 @@ mod tests {
         app.status.state = Some("running".to_string());
 
         assert_eq!(app.status_cells(), vec!["codex", "running"]);
+    }
+
+    #[test]
+    fn completes_at_file_token_with_tab() {
+        let mut app = App::new();
+        app.completions = vec![CompletionItem {
+            label: "lua/codex_ide/context.lua".to_string(),
+            detail: Some("file".to_string()),
+            insert_text: None,
+            value: json!({"type": "file", "path": "lua/codex_ide/context.lua"}),
+        }];
+        app.textarea.insert_str("read @context");
+
+        assert_eq!(
+            app.completion_matches()[0].label,
+            "lua/codex_ide/context.lua"
+        );
+        assert!(app.handle_completion_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
+        assert_eq!(app.textarea.lines(), ["read @lua/codex_ide/context.lua"]);
+    }
+
+    #[test]
+    fn caps_completion_matches_to_visible_rows() {
+        let mut app = App::new();
+        app.completions = (0..8)
+            .map(|index| CompletionItem {
+                label: format!("lua/file_{index}.lua"),
+                detail: Some("file".to_string()),
+                insert_text: None,
+                value: json!({"type": "file", "path": format!("lua/file_{index}.lua")}),
+            })
+            .collect();
+        app.textarea.insert_str("open @lua");
+
+        assert_eq!(app.completion_matches().len(), 5);
+        for _ in 0..8 {
+            assert!(app.handle_completion_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)));
+            assert!(app.completion_selected < 5);
+        }
     }
 }

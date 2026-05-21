@@ -1,5 +1,6 @@
 local thread = require("codex_ide.thread")
 local config = require("codex_ide.config")
+local context = require("codex_ide.context")
 local hl = require("codex_ide.highlights")
 local project = require("codex_ide.project")
 local TuiBridge = require("codex_ide.ui.tui_bridge")
@@ -58,6 +59,8 @@ local M = {
     bridge = nil,
     terminal_job_id = nil,
     tui_snapshot = nil,
+    completion_project_root = nil,
+    completion_items = nil,
 }
 
 ---@return table|nil
@@ -729,7 +732,7 @@ end
 ---@param token_usage table|nil
 ---@return string
 local function context_size(token_usage)
-    if not token_usage then
+    if type(token_usage) ~= "table" then
         return "n/a"
     end
 
@@ -750,6 +753,52 @@ local function context_size(token_usage)
     return "n/a"
 end
 
+---@param value any
+---@return any|nil
+local function present_value(value)
+    if value == nil or value == vim.NIL then
+        return nil
+    end
+
+    return value
+end
+
+---@param value any
+---@return string
+local function display_value(value)
+    value = present_value(value)
+    if value == nil then
+        return ""
+    end
+
+    if type(value) == "string" then
+        return value
+    end
+
+    if type(value) == "number" or type(value) == "boolean" then
+        return tostring(value)
+    end
+
+    return vim.inspect(value)
+end
+
+---@param value any
+---@return string|nil
+local function non_empty_text(value)
+    local text = display_value(value)
+    if text == "" then
+        return nil
+    end
+
+    return text
+end
+
+---@param value any
+---@return string[]
+local function split_display_lines(value)
+    return vim.split(display_value(value), "\n", { plain = true })
+end
+
 ---@param current table|nil
 ---@return string
 local function current_model(current)
@@ -757,20 +806,23 @@ local function current_model(current)
         return "unknown"
     end
 
+    local status = type(current.status) == "table" and current.status or nil
     local model = current.model
         or current.modelId
         or current.modelSlug
-        or (current.status and (current.status.model or current.status.modelId))
-    if model and model ~= "" then
-        return tostring(model)
+        or (status and (status.model or status.modelId))
+    local model_text = non_empty_text(model)
+    if model_text then
+        return model_text
     end
 
     local turns = thread.current_turns(M.project_root)
     for turn_index = #turns, 1, -1 do
         for item_index = #(turns[turn_index].items or {}), 1, -1 do
             local item = turns[turn_index].items[item_index]
-            if item and item.model and item.model ~= "" then
-                return tostring(item.model)
+            model_text = item and non_empty_text(item.model) or nil
+            if model_text then
+                return model_text
             end
         end
     end
@@ -784,7 +836,7 @@ local function status_text(current)
     local cwd = M.project_root or project.current_project()
     local thread_id = current and current.id or thread.state.current_thread_id
     local usage = thread_id and thread.state.token_usage[thread_id] or nil
-    return ("model: %s | cwd: %s | context: %s"):format(current_model(current), cwd, context_size(usage))
+    return ("model: %s | cwd: %s | context: %s"):format(current_model(current), display_value(cwd), context_size(usage))
 end
 
 ---@param lines string[]
@@ -958,23 +1010,11 @@ local function restore_protected_regions()
     end
 end
 
----@param value any
----@return string
-local function display_value(value)
-    if value == nil then
-        return ""
-    end
-
-    if type(value) == "string" then
-        return value
-    end
-
-    return vim.inspect(value)
-end
-
 ---@param item table
 ---@return string
 local function item_title(item)
+    local status = non_empty_text(item.status) or "unknown"
+
     if item.type == "plan" then
         return "Plan"
     end
@@ -984,23 +1024,23 @@ local function item_title(item)
     end
 
     if item.type == "commandExecution" then
-        return ("Command [%s]"):format(item.status or "unknown")
+        return ("Command [%s]"):format(status)
     end
 
     if item.type == "fileChange" then
-        return ("File change [%s]"):format(item.status or "unknown")
+        return ("File change [%s]"):format(status)
     end
 
     if item.type == "mcpToolCall" then
-        return ("MCP tool [%s]"):format(item.status or "unknown")
+        return ("MCP tool [%s]"):format(status)
     end
 
     if item.type == "dynamicToolCall" then
-        return ("Tool [%s]"):format(item.status or "unknown")
+        return ("Tool [%s]"):format(status)
     end
 
     if item.type == "collabAgentToolCall" then
-        return ("Agent tool [%s]"):format(item.status or "unknown")
+        return ("Agent tool [%s]"):format(status)
     end
 
     if item.type == "webSearch" then
@@ -1012,7 +1052,7 @@ local function item_title(item)
     end
 
     if item.type == "imageGeneration" then
-        return ("Image generation [%s]"):format(item.status or "unknown")
+        return ("Image generation [%s]"):format(status)
     end
 
     if item.type == "enteredReviewMode" then
@@ -1031,18 +1071,28 @@ local function item_title(item)
         return "Hook prompt"
     end
 
-    return item.type or "Item"
+    return non_empty_text(item.type) or "Item"
 end
 
 ---@param item table
 ---@return string[]
 local function user_message_lines(item)
     local chunks = {}
-    for _, content in ipairs(item.content or {}) do
-        if content.text then
-            table.insert(chunks, content.text)
-        elseif content.path then
-            table.insert(chunks, ("@%s"):format(content.path))
+    local content_items = type(item.content) == "table" and item.content or {}
+    for _, content in ipairs(content_items) do
+        if type(content) == "table" then
+            local text = non_empty_text(content.text)
+            local path = non_empty_text(content.path)
+            if text then
+                table.insert(chunks, text)
+            elseif path then
+                table.insert(chunks, ("@%s"):format(path))
+            end
+        else
+            local text = non_empty_text(content)
+            if text then
+                table.insert(chunks, text)
+            end
         end
     end
 
@@ -1058,72 +1108,106 @@ end
 ---@return string[]
 local function boxed_item_lines(item)
     if item.type == "plan" then
-        return vim.split(item.text or "", "\n", { plain = true })
+        return split_display_lines(item.text)
     end
 
     if item.type == "reasoning" then
-        local content = item.summary or item.content or {}
-        if #content == 0 then
+        local content = present_value(item.summary) or present_value(item.content)
+        if type(content) == "string" then
+            return split_display_lines(content)
+        end
+        if type(content) ~= "table" then
+            local text = non_empty_text(content)
+            return text and { text } or { "No reasoning summary yet." }
+        end
+
+        local lines = {}
+        for _, entry in ipairs(content) do
+            local text = non_empty_text(entry)
+            if text then
+                table.insert(lines, text)
+            end
+        end
+        if #lines == 0 then
             return { "No reasoning summary yet." }
         end
-        return content
+        return lines
     end
 
     if item.type == "commandExecution" then
-        local lines = { item.command or "" }
-        if item.cwd then
-            table.insert(lines, ("cwd: %s"):format(item.cwd))
+        local lines = { display_value(item.command) }
+        local cwd = non_empty_text(item.cwd)
+        if cwd then
+            table.insert(lines, ("cwd: %s"):format(cwd))
         end
-        if item.exitCode ~= nil then
-            table.insert(lines, ("exit: %s"):format(item.exitCode))
+        local exit_code = present_value(item.exitCode)
+        if exit_code ~= nil then
+            table.insert(lines, ("exit: %s"):format(display_value(exit_code)))
         end
-        if item.aggregatedOutput and item.aggregatedOutput ~= "" then
-            vim.list_extend(lines, vim.split(item.aggregatedOutput, "\n", { plain = true }))
+        local output = non_empty_text(item.aggregatedOutput)
+        if output then
+            vim.list_extend(lines, split_display_lines(output))
         end
         return lines
     end
 
     if item.type == "fileChange" then
-        return { ("%d file update(s)"):format(#(item.changes or {})) }
+        local changes = type(item.changes) == "table" and item.changes or {}
+        return { ("%d file update(s)"):format(#changes) }
     end
 
     if item.type == "mcpToolCall" then
+        local result = present_value(item.error)
+        if result == nil then
+            result = item.result
+        end
         return {
-            ("%s/%s"):format(item.server or "server", item.tool or "tool"),
+            ("%s/%s"):format(
+                non_empty_text(item.server) or "server",
+                non_empty_text(item.tool) or "tool"
+            ),
             display_value(item.arguments),
-            display_value(item.error or item.result),
+            display_value(result),
         }
     end
 
     if item.type == "dynamicToolCall" then
+        local namespace = non_empty_text(item.namespace)
         return {
-            ("%s%s"):format(item.namespace and (item.namespace .. "/") or "", item.tool or "tool"),
+            ("%s%s"):format(
+                namespace and (namespace .. "/") or "",
+                non_empty_text(item.tool) or "tool"
+            ),
             display_value(item.arguments),
         }
     end
 
     if item.type == "collabAgentToolCall" then
+        local model = non_empty_text(item.model)
         return {
-            item.tool or "agent tool",
-            item.prompt or "",
-            item.model and ("model: %s"):format(item.model) or "",
+            non_empty_text(item.tool) or "agent tool",
+            display_value(item.prompt),
+            model and ("model: %s"):format(model) or "",
         }
     end
 
     if item.type == "webSearch" then
-        return { item.query or "" }
+        return { display_value(item.query) }
     end
 
     if item.type == "imageView" then
-        return { item.path or "" }
+        return { display_value(item.path) }
     end
 
     if item.type == "imageGeneration" then
-        return { item.savedPath or item.result or "", item.revisedPrompt or "" }
+        return {
+            display_value(present_value(item.savedPath) or item.result),
+            display_value(item.revisedPrompt),
+        }
     end
 
     if item.type == "enteredReviewMode" or item.type == "exitedReviewMode" then
-        return { item.review or "" }
+        return { display_value(item.review) }
     end
 
     if item.type == "contextCompaction" then
@@ -1132,13 +1216,14 @@ local function boxed_item_lines(item)
 
     if item.type == "hookPrompt" then
         local lines = {}
-        for _, fragment in ipairs(item.fragments or {}) do
+        local fragments = type(item.fragments) == "table" and item.fragments or {}
+        for _, fragment in ipairs(fragments) do
             table.insert(lines, display_value(fragment))
         end
         return lines
     end
 
-    return { item.id or "" }
+    return { display_value(item.id) }
 end
 
 ---@param lines string[]
@@ -1296,7 +1381,7 @@ local function format_item(item, lines, highlights)
     end
 
     if item.type == "agentMessage" then
-        local agent_lines = vim.split(item.text or "", "\n", { plain = true })
+        local agent_lines = split_display_lines(item.text)
         for _, line in ipairs(agent_lines) do
             push_line(lines, highlights, line)
         end
@@ -1320,7 +1405,7 @@ end
 local function tui_entry_for_item(item)
     if item.type == "userMessage" then
         return {
-            id = item.id,
+            id = display_value(item.id),
             kind = "message",
             role = "user",
             text = table.concat(user_message_lines(item), "\n"),
@@ -1330,19 +1415,19 @@ local function tui_entry_for_item(item)
 
     if item.type == "agentMessage" then
         return {
-            id = item.id,
+            id = display_value(item.id),
             kind = "message",
             role = "assistant",
-            text = item.text or "",
+            text = display_value(item.text),
             streaming = false,
         }
     end
 
     return {
-        id = item.id,
+        id = display_value(item.id),
         kind = boxed_item_types[item.type] and "activity" or "notice",
         title = item_title(item),
-        status = item.status,
+        status = non_empty_text(item.status),
         text = table.concat(boxed_item_lines(item), "\n"),
         streaming = false,
     }
@@ -1354,18 +1439,18 @@ local function tui_entries()
     local current = thread.current_thread(M.project_root)
 
     if current then
-        local status = current.status
+        local status = present_value(current.status)
         local status_label = nil
         if type(status) == "table" then
-            status_label = status.type and tostring(status.type) or vim.inspect(status)
-        elseif status ~= nil then
-            status_label = tostring(status)
+            status_label = non_empty_text(status.type) or vim.inspect(status)
+        else
+            status_label = non_empty_text(status)
         end
 
         table.insert(entries, {
-            id = "thread-" .. current.id,
+            id = "thread-" .. display_value(current.id),
             kind = "divider",
-            title = current.name or current.preview or current.id,
+            title = non_empty_text(current.name) or non_empty_text(current.preview) or display_value(current.id),
             status = status_label,
             text = "",
             streaming = false,
@@ -1373,7 +1458,7 @@ local function tui_entries()
 
         for _, turn in ipairs(thread.current_turns(M.project_root)) do
             for _, item in ipairs(turn.items or {}) do
-                if item.id then
+                if non_empty_text(item.id) then
                     table.insert(entries, tui_entry_for_item(item))
                 end
             end
@@ -1400,7 +1485,7 @@ local function tui_entries()
             kind = "notice",
             role = "system",
             title = "Warning",
-            text = warning,
+            text = display_value(warning),
             streaming = false,
         })
     end
@@ -1411,7 +1496,8 @@ local function tui_entries()
             kind = "notice",
             role = "system",
             title = "Error",
-            text = err.message or vim.inspect(err),
+            text = type(err) == "table" and (non_empty_text(err.message) or display_value(err))
+                or display_value(err),
             streaming = false,
         })
     end
@@ -1455,6 +1541,30 @@ local function tui_composer()
     }
 end
 
+---@param project_root string|nil
+---@return table[]
+local function tui_completions(project_root)
+    project_root = project_root or project.current_project()
+    if M.completion_project_root ~= project_root then
+        local items = {}
+        for _, file in ipairs(context.project_files(project_root)) do
+            table.insert(items, {
+                label = file.path,
+                detail = "file",
+                insert_text = file.path,
+                value = {
+                    type = "file",
+                    path = file.path,
+                },
+            })
+        end
+        M.completion_project_root = project_root
+        M.completion_items = items
+    end
+
+    return M.completion_items or {}
+end
+
 ---@return table
 local function tui_reset_payload()
     return {
@@ -1462,7 +1572,16 @@ local function tui_reset_payload()
         status = tui_status(),
         composer = tui_composer(),
         queue = {},
+        completions = tui_completions(M.project_root),
     }
+end
+
+---@return boolean
+local function tui_is_running()
+    return M.bridge ~= nil
+        and M.terminal_job_id ~= nil
+        and M.buf ~= nil
+        and vim.api.nvim_buf_is_valid(M.buf)
 end
 
 ---@param entries table[]
@@ -1555,6 +1674,9 @@ local function refresh_tui(force_reset)
             if not vim.deep_equal(payload.composer, M.tui_snapshot.composer) then
                 M.bridge:send("composer_set", payload.composer)
             end
+            if not vim.deep_equal(payload.completions, M.tui_snapshot.completions) then
+                M.bridge:send("completions_set", payload.completions)
+            end
             if not vim.deep_equal(payload.queue, M.tui_snapshot.queue) then
                 M.bridge:send("queue_set", payload.queue)
             end
@@ -1572,8 +1694,15 @@ function M.render_lines()
     local current = thread.current_thread(M.project_root)
 
     if current then
-        table.insert(lines, ("Thread: %s"):format(current.name or current.preview or current.id))
-        table.insert(lines, ("Status: %s"):format(current.status and current.status.type or "unknown"))
+        table.insert(
+            lines,
+            ("Thread: %s"):format(
+                non_empty_text(current.name) or non_empty_text(current.preview) or display_value(current.id)
+            )
+        )
+        local status = type(current.status) == "table" and non_empty_text(current.status.type)
+            or non_empty_text(current.status)
+        table.insert(lines, ("Status: %s"):format(status or "unknown"))
         if status_mode() == "chat_footer" then
             table.insert(lines, status_text(current))
         end
@@ -1648,6 +1777,19 @@ function M.refresh(input_override)
     end
 end
 
+--- Hide the visible chat window while keeping the backing buffer/process alive.
+function M.hide()
+    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
+        M.win = nil
+        return
+    end
+
+    local ok = pcall(vim.api.nvim_win_hide, M.win.win)
+    if ok then
+        M.win = nil
+    end
+end
+
 --- Close visible chat window and clear cached window handle.
 function M.close()
     if M.bridge then
@@ -1679,13 +1821,15 @@ function M.close()
     M.input_line = nil
     M.tui_snapshot = nil
 
-    if not M.win or not M.win.win or not vim.api.nvim_win_is_valid(M.win.win) then
-        M.win = nil
-        return
+    if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+        vim.api.nvim_win_close(M.win.win, true)
     end
 
-    vim.api.nvim_win_close(M.win.win, true)
     M.win = nil
+    if M.buf and vim.api.nvim_buf_is_valid(M.buf) then
+        pcall(vim.api.nvim_buf_delete, M.buf, { force = true })
+    end
+    M.buf = nil
 end
 
 --- Submit the visible prompt line as user input and refresh the UI.
@@ -1710,7 +1854,7 @@ end
 --- Toggle the chat window open/closed.
 function M.toggle()
     if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
-        M.close()
+        M.hide()
         return
     end
 
@@ -1730,8 +1874,21 @@ function M.send(prompt)
             return
         end
 
+        local input = value
+        local ok, expanded = pcall(context.prompt_file_reference_items, {
+            prompt = value,
+            project_root = M.project_root,
+        })
+        if not ok then
+            vim.notify(expanded, vim.log.levels.ERROR, { title = "codex-ide.nvim" })
+            return
+        end
+        if expanded and expanded.items and #expanded.items > 0 then
+            input = expanded.items
+        end
+
         -- Forward prompt string into thread state and report RPC failures.
-        thread.start_turn(value, { project_root = M.project_root }, function(err)
+        thread.start_turn(input, { project_root = M.project_root }, function(err)
             if err then
                 vim.notify(err.message or vim.inspect(err), vim.log.levels.ERROR, { title = "codex-ide.nvim" })
             end
@@ -1798,6 +1955,22 @@ local function open_tui(project_root)
         M.tui_snapshot = nil
     end
 
+    if tui_is_running() then
+        local maps = chat_keymaps()
+        local window = config.get().chat_window
+        local position = normalized_position(window.position)
+        M.win = open_chat_window(window, position, maps)
+        if M.win and M.win.win and vim.api.nvim_win_is_valid(M.win.win) then
+            apply_window_geometry(M.win.win, window, position)
+            apply_chat_window_options(M.win.win)
+        end
+        if window.enter ~= false then
+            vim.cmd("startinsert")
+        end
+        refresh_tui()
+        return true
+    end
+
     local bridge = TuiBridge.new({ on_event = handle_tui_event })
     local bridge_err = bridge:start()
     if bridge_err then
@@ -1807,7 +1980,7 @@ local function open_tui(project_root)
 
     M.bridge = bridge
     M.buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[M.buf].bufhidden = "wipe"
+    vim.bo[M.buf].bufhidden = "hide"
     vim.bo[M.buf].filetype = "codex-ide-tui"
 
     local maps = chat_keymaps()

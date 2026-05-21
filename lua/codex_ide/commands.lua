@@ -50,6 +50,16 @@ local function with_context_error(callback)
     end
 end
 
+---@param prompt string
+---@param project_root string
+---@return CodexItemRecord[]
+local function prompt_items(prompt, project_root)
+    return require("codex_ide.context").prompt_file_reference_items({
+        prompt = prompt,
+        project_root = project_root,
+    }).items
+end
+
 ---@param root table
 ---@param project_root string
 ---@param items CodexItemRecord[]
@@ -161,7 +171,9 @@ function M.setup(root)
 
             root.chat().open()
             if command.args and command.args ~= "" then
-                root.thread().start_turn(command.args, { project_root = project_root })
+                with_context_error(function()
+                    root.thread().start_turn(prompt_items(command.args, project_root), { project_root = project_root })
+                end)
             end
         end)
     end, {
@@ -181,10 +193,12 @@ function M.setup(root)
 
         root.chat().open()
         -- Start the turn directly and surface errors.
-        root.thread().start_turn(command.args, { project_root = project_root }, function(err)
-            if err then
-                notify_error(err)
-            end
+        with_context_error(function()
+            root.thread().start_turn(prompt_items(command.args, project_root), { project_root = project_root }, function(err)
+                if err then
+                    notify_error(err)
+                end
+            end)
         end)
     end, {
         nargs = "*",

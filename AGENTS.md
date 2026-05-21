@@ -10,21 +10,22 @@ Paths are vault-relative unless absolute.
 project: codex-ide.nvim
 repo: /home/flux/nvim-plugins/codex-ide.nvim
 vault: /home/flux/obsidian/flux
-docs_root: Projects/codex-ide.nvim
-index: Projects/codex-ide.nvim/Index.md
-roadmap: Projects/codex-ide.nvim/Roadmap.md
-architecture: Projects/codex-ide.nvim/Architecture.md
-features: Projects/codex-ide.nvim/Features
-plans: Projects/codex-ide.nvim/Plans
-decisions: Projects/codex-ide.nvim/Decisions
-changelog: Projects/codex-ide.nvim/Changelog.md
-canvases: Projects/codex-ide.nvim/Canvases
-open_questions: Projects/codex-ide.nvim/Open Questions.md
+docs_root: codex-ide.nvim
+index: codex-ide.nvim/Codex.md
+roadmap: codex-ide.nvim/Codex Roadmap.md
+architecture: codex-ide.nvim/Architecture.md
+features: codex-ide.nvim/Features
+plans: codex-ide.nvim/Plans
+decisions: codex-ide.nvim/Decisions
+changelog: codex-ide.nvim/Changelog.md
+issues: codex-ide.nvim/Issues.md
+canvases: codex-ide.nvim/Canvases
+open_questions: codex-ide.nvim/Open Questions.md
 ```
 
 ## Before work
 
-- Read the manifest, then read `Projects/codex-ide.nvim/Index.md`.
+- Read the manifest, then read `codex-ide.nvim/Codex.md`.
 - Follow only the links relevant to the task.
 - Prefer current architecture, feature notes, and accepted decisions over old plans.
 - Treat old plans as historical unless their status is `active`.
@@ -34,7 +35,7 @@ open_questions: Projects/codex-ide.nvim/Open Questions.md
 
 - Do not put roadmap, plans, feature specs, architecture essays, or historical notes in this file.
 - `README.md` is user-facing: install, usage, examples, public API, quickstart.
-- Obsidian is project memory: plans, roadmap, features, architecture, decisions, changelog, open questions, canvases.
+- Obsidian is project memory: plans, roadmap, features, architecture, decisions, changelog, issues, open questions, canvases.
 - Update the smallest relevant Obsidian note.
 - If docs contradict code, trust code and correct the docs.
 - Delete or archive stale assumptions instead of preserving sediment.

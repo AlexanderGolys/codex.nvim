@@ -1,9 +1,3 @@
-//! Ratatui rendering for the generic agent chat frontend.
-//!
-//! Rendering is a pure projection of `App` state into terminal widgets. Backend
-//! meaning stays outside this module; it only understands generic entry kinds,
-//! composer state, status cells, queue items, and picker overlays.
-
 use crate::app::App;
 use crate::protocol::{ComposerMode, Entry, EntryKind, MessageRole, Picker};
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
@@ -80,7 +74,7 @@ fn render_status(frame: &mut Frame, app: &App, area: Rect) {
         ComposerMode::Queue => "queue",
     };
     let mut cells = app.status_cells();
-    cells.insert(0, format!("mode:{mode}"));
+    cells.insert(0, format!(" mode:{mode}"));
     let text = if cells.is_empty() {
         "ready".to_string()
     } else {
