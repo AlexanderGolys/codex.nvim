@@ -1,5 +1,4 @@
 local config = require("codex_ide.config")
-local Snacks = require("snacks")
 local uv = vim.uv or vim.loop
 
 local M = {}
@@ -45,7 +44,7 @@ local function git_root(bufnr)
         return nil
     end
 
-    local root = Snacks.git.get_root(start)
+    local root = vim.fs.root(start, ".git")
     if root and root ~= "" then
         return root
     end
@@ -109,22 +108,6 @@ end
 ---@return string
 function M.current_project(bufnr)
     return M.resolve(bufnr) or ""
-end
-
---- Return a short human-readable project name from a resolved root path.
----@param project_root string|nil
----@return string
-function M.display_name(project_root)
-    if not project_root or project_root == "" or project_root == "~" then
-        return "No active project"
-    end
-
-    local tail = vim.fs.basename(project_root)
-    if tail and tail ~= "" then
-        return tail
-    end
-
-    return project_root
 end
 
 return M

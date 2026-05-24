@@ -122,13 +122,6 @@ function Client:request(method, params, callback)
     return self.transport:request(method, params, callback)
 end
 
---- Send a JSON-RPC notification.
----@param method string
----@param params? table
-function Client:notify(method, params)
-    self.transport:notify(method, params)
-end
-
 --- Register a handler for server push notifications.
 ---@param method string
 ---@param handler function

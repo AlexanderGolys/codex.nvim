@@ -175,7 +175,7 @@ M.state = {
     errors = {},
 }
 
----@type function[]
+---@type fun(state: CodexThreadState)[]
 M.listeners = {}
 
 ---@param value any
@@ -372,7 +372,6 @@ ensure_selected_thread = function(root, thread_obj, fallback_thread_id)
         M._set_project_current(mapped_root, thread_id, nil)
     end
 
-    M._emit()
     return M.state.threads[thread_id]
 end
 
@@ -395,7 +394,7 @@ function M._ensure_project_state(project_root)
     return M.state.project_current[root]
 end
 
---- Set global current project selection and trigger listeners on change.
+--- Set global current project selection.
 ---@param project_root string|CodexProjectRootLike|nil
 function M.set_current_project(project_root)
     local root = normalize_project_root(project_root)
@@ -409,7 +408,6 @@ function M.set_current_project(project_root)
     if unchanged then
         return
     end
-    M._emit()
 end
 
 --- Update current thread/turn for one project and mirror global state if active.
@@ -484,7 +482,7 @@ function M.on_change(listener)
     table.insert(M.listeners, listener)
 end
 
---- Emit the current thread state to all registered listeners.
+--- Notify subscribers that cached thread state changed.
 function M._emit()
     for _, listener in ipairs(M.listeners) do
         listener(M.state)
@@ -749,7 +747,6 @@ function M.start_thread(params, callback)
                 if thread_id then
                     M._set_project_current(root, thread_id, nil)
                 end
-                M._emit()
             end
 
             if callback then
@@ -804,7 +801,6 @@ function M.resume_thread(thread_id, opts, callback)
                         M._set_project_current(mapped_root, resolved_thread_id, nil)
                     end
                 end
-                M._emit()
             end
 
             if callback then
@@ -848,7 +844,6 @@ function M.list_threads(params, callback)
                     end
                 end
                 result.data = filtered
-                M._emit()
             end
 
             if callback then
@@ -1059,8 +1054,6 @@ function M.read_thread(thread_id, opts, callback)
                             end
                         end
 
-                        M._emit()
-
                         if callback then
                             if list_err then
                                 callback(list_err, nil)
@@ -1072,7 +1065,6 @@ function M.read_thread(thread_id, opts, callback)
                     return
                 end
 
-                M._emit()
             end
 
             if callback then
@@ -1150,8 +1142,6 @@ function M.list_thread_turns(thread_id, opts, callback)
                     M._upsert_turn(thread_id, turn)
                 end
 
-                M._emit()
-
                 local next_cursor = payload.nextCursor
                 if type(next_cursor) == "string" and next_cursor ~= "" then
                     load_page(next_cursor)
@@ -1199,7 +1189,6 @@ function M.start_turn(input, opts, callback)
             if not request_err and result and result.turn then
                 M._set_project_current(root, thread_id, result.turn.id)
                 M._upsert_turn(thread_id, result.turn)
-                M._emit()
             end
 
             if callback then

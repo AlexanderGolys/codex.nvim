@@ -7,7 +7,7 @@ This project is intentionally **not** a continuation of `clodex.nvim`'s original
 - reproduce the official Codex IDE extension model as closely as practical
 - use Codex-native concepts such as `thread`, `turn`, `item`, `review`, and `approval`
 - make Neovim act like a real Codex IDE client
-- accept a temporarily weak chat surface if needed, as long as the underlying Codex-facing interface is correct
+- keep Neovim-side Lua focused on Codex state, context, and terminal TUI hosting
 
 ## Product Intent
 
@@ -15,7 +15,6 @@ The goal is to build a real Codex IDE client for Neovim, not just a smarter term
 
 That means the plugin should eventually provide:
 
-- native Neovim thread and history management
 - native editor actions for attaching current file, visual selection, diagnostics, and other context
 - native review/diff entry points
 - native approval-related flows where practical
@@ -29,19 +28,14 @@ Based on the design discussion that led to this repo, this project should realiz
 
 1. Neovim should become a first-class Codex client.
 2. The official Codex IDE extension for VS Code should be treated as the main reference implementation and product spec.
-3. `snacks.nvim` should be the required UI foundation because this plugin needs more than just pickers:
-   - pickers
-   - floating windows and panels
-   - terminal-adjacent UX
-   - notifications
-   - diagnostics/status-facing surfaces
-4. Generic UI infrastructure should not be rewritten from scratch.
+3. The Rust/Ratatui TUI should own chat presentation, picker overlays, settings panels, and debug visibility.
+4. Lua should remain the Codex/app-server host adapter and Neovim integration layer, not a parallel UI renderer.
 5. Codex-specific state and workflow should remain project-owned:
    - Codex transport/client integration
    - thread/turn/item/review/approval model
    - context attachment semantics
    - high-level workflow coordination
-6. Chat polish should come later. A basic chat surface is acceptable in early versions if the architecture and product model are correct.
+6. Chat polish belongs in the Rust TUI, with Lua translating Codex state into the generic TUI protocol.
 7. The plugin should stay close enough to OpenAI's IDE-extension vision that it would be recognizable as a serious Neovim Codex IDE effort.
 
 ## Architectural Direction
@@ -51,20 +45,16 @@ This repo should be developed around these principles:
 - Follow the official Codex IDE extension definition as closely as possible.
 - Prefer Codex-native concepts over wrapper-era terminology such as `workspace`.
 - Build a fresh architecture instead of forcing the old `clodex.nvim` structure to evolve into something it was not designed to be.
-- Use `snacks.nvim` as infrastructure, not as the owner of product semantics.
-- Delay the hardest conversation/composer UX problem until the rest of the client model is correct.
+- Keep Lua UI-free except for hosting the terminal buffer/window that runs the Rust TUI.
 
 ## Dependency Philosophy
 
-Dependencies are welcome when they massively reduce work on solved Neovim UI problems.
+Dependencies are welcome when they reduce protocol, job, or editor-integration plumbing.
 
 Good dependency targets:
 
-- pickers/selectors
-- floating windows and layout primitives
 - terminal presentation helpers
 - notifications
-- diagnostics-oriented UI
 - protocol/job/plumbing helpers
 
 Areas that should stay owned by this project:
@@ -74,12 +64,6 @@ Areas that should stay owned by this project:
 - editor-to-Codex context attachment behavior
 - high-level IDE workflow
 
-## Initial Required Dependency
-
-- [`snacks.nvim`](https://github.com/folke/snacks.nvim)
-
-The working assumption is that one strong UI foundation is better than stitching together several overlapping picker/window/notification dependencies.
-
 ## Configuration
 
 Call `setup` with only the options you want to override:
@@ -87,7 +71,7 @@ Call `setup` with only the options you want to override:
 ```lua
 require("codex_ide").setup({
     codex_cmd = "codex",
-    tui_cmd = { "cargo", "run", "--quiet", "-p", "codex-ide-tui" },
+    tui_cmd = { "cargo", "run", "--quiet", "-p", "codex-ide-tui", "--", "--embedded" },
     notify = true,
     thread_list_limit = 50,
     project = {
@@ -105,42 +89,16 @@ require("codex_ide").setup({
         border = "single",
         enter = true,
         input_placeholder = "Message Codex",
-        status = {
-            mode = "chat_footer", -- "chat_footer" | false
-        },
-        style = {
-            background = "NONE",
-            user_message_background = "#243145",
-            item_background = "#202735",
-            item_title = "#b7c0d8",
-            item_muted = "#7d8597",
-            input_background = "#1f2430",
-            input_placeholder = "#7d8597",
-            winblend = 0,
-            winhighlight = {
-                Normal = "CodexChatNormal",
-                NormalFloat = "CodexChatNormal",
-                FloatBorder = "CodexFloatBorder",
-                FloatTitle = "CodexFloatTitle",
-            },
-        },
     },
     keymaps = {
         toggle_chat = "<leader>kk",
-        chat = {
-            close = "q",
-            send = "<CR>",
-            interrupt = "x",
-        },
     },
 })
 ```
 
 `chat_window.position` accepts `"left"`, `"right"`, `"top"`, `"bottom"`, `"float"`, or `"floating"`. Width and height may be fractions of the editor size or absolute cell counts, and visible chat windows reapply those dimensions when Neovim or the chat split is resized. Anchored positions open as real Neovim splits, while `"float"` and `"floating"` use a floating window.
-By default, `chat_window.style` gives the chat surface no custom background color while leaving border and title highlights on the active theme defaults. Set `chat_window.style = false`, override `style.background`, or provide a custom `style.winhighlight` map to change that behavior.
-Highlight-definition behavior used by the plugin lives in `codex_ide.highlights`. UI modules use the concrete `Codex*` highlight group names directly, and every exported Codex highlight group is defined with either configured colors or a link to an existing editor highlight group.
 
-Statusline plugins can skip Codex chat through the stable `codex_chat` filetype. For lualine, wrap setup options with the integration helper:
+Statusline plugins can skip the embedded TUI terminal through the stable `codex-ide-tui` filetype. For lualine, wrap setup options with the integration helper:
 
 ```lua
 require("lualine").setup(require("codex_ide").lualine().extend_config({
@@ -153,13 +111,13 @@ require("lualine").setup(require("codex_ide").lualine().extend_config({
 If lualine is configured before `codex-ide.nvim` loads, call `require("codex_ide").lualine().apply()` after both plugins are available to reapply the current lualine config with Codex chat disabled for winbar and, when lualine is not using global statusline mode, statusline.
 Alternatively, set `integrations.lualine = true` in `codex_ide.setup(...)` when lualine is already loaded before Codex IDE setup runs.
 
-Set `keymaps = false`, `keymaps.chat = false`, or an individual chat mapping to `false` to disable those defaults. `keymaps.toggle_chat` is registered in normal, insert, and terminal mode so the same mapping can toggle chat from editor and terminal contexts.
+Set `keymaps = false` or `keymaps.toggle_chat = false` to disable the default outer toggle mapping. `keymaps.toggle_chat` is registered in normal, insert, and terminal mode so the same mapping can toggle chat from editor and terminal contexts.
 
 ## Generic Chat TUI Frontend
 
-The repository includes an experimental provider-neutral terminal chat frontend in `crates/codex-ide-tui`. It is a Rust/Ratatui UI process, not a Codex CLI wrapper and not a Codex app-server backend. The TUI owns transcript rendering, resize handling, scrolling, composer input, status cells, queued input display, and picker overlays; a host such as the current Lua Codex adapter is responsible for backend semantics.
+The repository includes an experimental provider-neutral terminal chat frontend in `crates/codex-ide-tui`. It is a Rust/Ratatui UI process, not a Codex CLI wrapper and not a Codex app-server backend. The same app can start in standalone fullscreen mode or embedded mode. Standalone mode owns the alternate screen; embedded mode uses a fixed Ratatui viewport sized to the host terminal buffer. A host such as the current Lua Codex adapter is responsible for backend semantics.
 
-`:CodexChat` and `:CodexToggle` launch this frontend in a Neovim terminal split using the configured chat geometry. The Lua host adapter starts a local bridge, sends visible thread state into the TUI, and routes submit, interrupt, and close intents back to Codex app-server. Override `tui_cmd` if you install or build the TUI binary somewhere else.
+`:CodexChat` and `:CodexToggle` launch the embedded Ratatui frontend in a Neovim terminal split using the configured chat geometry. The Lua host adapter starts a local bridge, sends visible thread state into the TUI, and routes submit, interrupt, and close intents back to Codex app-server. Override `tui_cmd` if you install or build the TUI binary somewhere else.
 
 Run the frontend in standalone demo mode:
 
@@ -167,23 +125,28 @@ Run the frontend in standalone demo mode:
 cargo run -p codex-ide-tui
 ```
 
+Run the same frontend with embedded behavior:
+
+```sh
+cargo run -p codex-ide-tui -- --embedded
+```
+
 When driven by a host, the TUI connects to a newline-delimited JSON bridge using `CODEX_IDE_BRIDGE_HOST`, `CODEX_IDE_BRIDGE_PORT`, and optional `CODEX_IDE_BRIDGE_TOKEN`. The protocol carries generic UI events such as `entry_append`, `entry_patch`, `status_set`, `composer_set`, `queue_patch`, and `picker_open`; user intent flows back as `submit`, `steer`, `queue_add`, `interrupt`, `pick`, and `close`.
 
-Use `:CodexDebug` to open a read-only debug summary for the current Neovim-side Codex state. It shows transport status, detected project root, selected thread and turn ids, chat window state, model and token metadata when known, and renders structured snapshots inside fenced code blocks. Use `:CodexDebugHistory` for the raw thread-history panel with the stored thread, turn, item, diff, warning, and error maps. Press `r` inside either panel to refresh, `h` in the summary panel to jump to history, `s` in the history panel to go back, or `q` to close.
+When the terminal is wide enough, the TUI shows a compact debug panel in the upper-right corner with the thread label, conversation/run state, host mode, composer mode, model, project, context, entry counts, and queue size known to the frontend. Press `?` in the TUI to open the keymap reference overlay; press `Esc` or `?` again to close it.
+
+Press `Ctrl-O` to open runtime settings. The settings picker only shows values that can be changed while the app is running. `Message margin` is a non-negative number adjusted with Left/Right arrows; launch-only settings such as embedded/fullscreen terminal mode are not shown there.
 
 Use `:CodexAttachFile [prompt]` to send the current file as text context to the active thread. Use a ranged `:CodexAttachSelection [prompt]` to send selected lines as text context, for example from visual mode with `:'<,'>CodexAttachSelection explain this`. In the chat TUI, type `@` plus part of a project file path and press Tab to accept a static file completion; submitted `@path` references are expanded into file context before `turn/start`. `:CodexSend` uses the same `@path` expansion. These flows keep file context as ordinary `turn/start` text input rather than app/plugin mentions.
 
 Project detection defaults to: current buffer LSP root, then git root, then configured `project.root_markers`, then process `cwd` as a final fallback. Thread context is project-scoped, so one Neovim instance can keep separate active Codex threads for multiple projects at once.
 Thread project-root normalization is now resolved through an internal helper in `codex_ide.thread`, so chat open and thread setup remain stable even if external module state mutates exported function fields at runtime.
-Opening chat creates the UI immediately, then ensures a selected thread in the background: it reuses the current project thread when present, otherwise resumes the newest matching project thread, falls back to a global thread when no project root is available, and creates a new thread only when none of those exist. While bootstrap is pending, the chat window shows a preparing state and blocks sending; if bootstrap fails, the window stays open with the thread/list or thread/start error visible.
+Opening chat creates the terminal TUI immediately, then ensures a selected thread in the background: it reuses the current project thread when present, otherwise resumes the newest matching project thread, falls back to a global thread when no project root is available, and creates a new thread only when none of those exist. While bootstrap is pending, the TUI shows a preparing state and blocks sending; if bootstrap fails, the window stays open with the thread/list or thread/start error visible.
 Thread root metadata from the backend is normalized defensively, including `file://` URI-shaped objects, so resumed-thread selection does not crash on non-string `cwd` payloads.
 Thread bootstrap uses the app-server `cwd` filter for project thread lookup and tolerates backend payload variants for both start and resume paths, including embedded `thread` objects, id-only `threadId` responses, `thread_id` responses, `result`/`data`/`payload` wrappers, and direct thread objects. The bootstrapped thread is re-selected for the active project root before chat continues; if no thread id can be derived, the thread layer reports the backend response shape instead of letting chat continue with no selected thread. Sending the first chat message resolves the active thread id defensively before calling `turn/start`.
 Internal thread-state helpers are documented and called as module-level dot functions, which keeps LuaLS annotations aligned with the actual helper signatures and avoids treating the module table as a hidden method argument. The thread layer uses concrete LuaLS classes for thread records, turn records, item records, partial item seeds, and backend response wrappers so editor diagnostics can distinguish cached state from transport payloads.
 
-The chat surface renders conversation history with wrapping enabled, bottom-aligns short histories, and keeps a padded input box anchored to the bottom of the chat window so new messages appear above the composer. User messages render as unlabeled turn-separating blocks, normal Codex text stays unboxed and unlabeled, and non-text activity such as reasoning, commands, file changes, tool calls, web search, images, review mode, and context compaction renders as boxed feed items. Boxed feed text keeps its own indentation without rewriting every feed line or changing the input composer padding. Chat buffers use the `codex_chat` filetype with Markdown syntax so statusline plugins can skip them cleanly. Chat window wrapping, linebreak, breakindent, disabled cursor-line highlighting, hidden line-number and fold columns, blank local statuscolumn, blank local statusline, blank local winbar, and one-cell left/right chat margins are owned by the chat surface and recalculated when the window is opened, reused, refreshed, or resized. Multiline backend strings are normalized into separate Neovim buffer lines before rendering, so inspected tool payloads and command-style output cannot crash refresh. The input box uses `chat_window.input_placeholder` when empty, removes the placeholder as soon as the input line has text, uses `chat_window.style.input_background` for its box background, and renders typed text with the editor `Normal` highlight. While typing in insert mode, cursor movement is constrained to the input line and edits outside that prompt line are restored, so conversation history and the input frame stay read-only. Press the configured `keymaps.chat.send` mapping to submit the input line.
-When scrolling, the chat viewport still allows upward movement through history, but clamps downward wheel/key jumps once the input box lower border is already the final visible line.
-
-`chat_window.status.mode` controls status placement. Use `"chat_footer"` to render status as the last metadata line in the chat feed, or `false` to disable it. The chat window does not render a local Neovim statusline. Current status shows model, cwd, and context token size when rendered in the chat footer.
+The old native Markdown chat renderer, Lua debug panels, and Lua thread picker have been removed. `lua/codex_ide/ui/chat.lua` now hosts the terminal TUI, maps Codex thread/item state into generic bridge payloads, routes TUI submit/interrupt/picker/close events back to the app-server adapter, and keeps terminal hide/reopen behavior in Lua.
 
 ## Detailed Implementation Plan
 
@@ -194,7 +157,7 @@ Create a new standalone Neovim plugin that aims to be the closest practical equi
 Core decisions already chosen:
 
 - new repo/project, not a continuation of `clodex.nvim`
-- `snacks.nvim` as the required UI foundation
+- Rust/Ratatui as the chat UI foundation
 - follow the official Codex IDE extension model as closely as possible
 - prioritize matching the same Codex-facing interfaces and concepts
 - defer “great chat UX” until later; initial chat can be basic if the architecture is correct
@@ -226,12 +189,8 @@ Temporary acceptable compromise:
 
 #### UI
 
-- Use `snacks.nvim` as the main required dependency for:
-  - pickers
-  - floating panels/windows
-  - layout and interaction scaffolding
-  - related generic UI building blocks
-- Do not add Telescope as a base dependency unless a concrete missing capability later forces it.
+- Keep chat, picker overlays, runtime settings, and debug visibility in the Rust/Ratatui TUI.
+- Keep Lua UI-free except for creating the Neovim terminal buffer/window that hosts the TUI.
 
 #### Ownership boundaries
 
@@ -242,18 +201,10 @@ Own internally:
 - context attachment semantics
 - high-level workflow and state coordination
 
-Depend on `snacks.nvim` for:
-
-- picker/select UI
-- float/panel primitives
-- general editor UX infrastructure
-
 #### Chat strategy
 
-- Implement a minimal native chat/conversation surface first.
-- Do not let chat quality block the rest of the architecture.
-- Revisit the chat layer at the end, once the Codex-facing integration is correct.
-- Hybrid or terminal-backed chat remains an end-stage option only if needed.
+- Use the embedded Rust/Ratatui TUI as the chat/conversation surface.
+- Keep Lua as the host adapter that translates Codex state and intents across the bridge.
 
 ### Implementation Order
 
@@ -266,13 +217,8 @@ Depend on `snacks.nvim` for:
    - core model concepts
 3. Define the Neovim architecture around the same Codex-facing model.
 4. Implement the transport/client layer.
-5. Build native IDE surfaces with `snacks.nvim`:
-   - thread picker/history
-   - context attach actions
-   - review/diff entry points
-   - status/metadata surfaces
-6. Add a basic conversation UI sufficient for end-to-end use.
-7. Revisit and redesign the chat UX once the rest of the system is correct.
+5. Build editor actions for context attachment, review/diff entry points, and approval flows.
+6. Expand the Rust TUI protocol for thread/history, status, review, and approval controls.
 
 ### Test Plan
 
@@ -285,11 +231,10 @@ Depend on `snacks.nvim` for:
   - continue conversation
   - inspect review/diff flow
   - handle approval-related flow
-- Validate that `snacks.nvim` cleanly supports the required UI surfaces without introducing extra UI dependencies.
+- Validate that Lua remains a host adapter and that interactive UI surfaces stay in the Rust TUI.
 
 ### Assumptions
 
 - The official VS Code extension is the best available reference for what this plugin should become.
-- `snacks.nvim` is the correct required UI dependency because the plugin needs a broad UI foundation, not just a picker.
-- Rewriting generic picker/window infrastructure would be wasted effort.
+- Rust/Ratatui is the correct home for chat UI, picker overlays, settings, and debug views.
 - Chat quality matters, but getting the Codex-facing interface and product shape right matters more in the first implementation phase.

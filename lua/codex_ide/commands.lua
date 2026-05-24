@@ -21,27 +21,6 @@ local function localleader_alias(lhs)
     return "<localleader>" .. lhs:sub(#"<leader>" + 1)
 end
 
----@param value any
----@return string|nil
---- Return a non-empty string field while ignoring JSON null/userdata values.
-local function string_field(value)
-    if type(value) ~= "string" or value == "" then
-        return nil
-    end
-
-    return value
-end
-
----@param item table
----@return string
---- Build the display label used for Codex thread picker rows.
-local function thread_picker_label(item)
-    return string_field(item.name)
-        or string_field(item.preview)
-        or string_field(item.id)
-        or "Untitled thread"
-end
-
 ---@param callback fun(): nil
 local function with_context_error(callback)
     local ok, err = pcall(callback)
@@ -121,16 +100,6 @@ function M.setup(root)
             vim.log.levels.INFO,
             { title = "codex-ide.nvim" })
     end, { desc = "Show Codex app-server client status" })
-
-    -- Open a state snapshot panel for debugging app/client/chat state.
-    vim.api.nvim_create_user_command("CodexDebug", function()
-        root.debug().open(root)
-    end, { desc = "Open the Codex debug state panel" })
-
-    -- Open the raw thread history panel for deeper state inspection.
-    vim.api.nvim_create_user_command("CodexDebugHistory", function()
-        root.debug().open_history(root)
-    end, { desc = "Open the Codex raw history panel" })
 
     -- Toggle the chat panel.
     vim.api.nvim_create_user_command("CodexToggle", function()
@@ -267,52 +236,6 @@ function M.setup(root)
             end
         end)
     end, { desc = "Interrupt the active Codex turn" })
-
-    -- List threads and resume one via picker selection.
-    vim.api.nvim_create_user_command("CodexThreads", function()
-        local project_root = current_project_root()
-        root.thread().set_current_project(project_root)
-        -- Fetch and present available threads for the current project context.
-        root.thread().list_threads({ project_root = project_root }, function(err, result)
-            if err then
-                notify_error(err)
-                return
-            end
-
-            local threads = result.data or {}
-            if #threads == 0 then
-                vim.notify("No Codex threads found", vim.log.levels.INFO, { title = "codex-ide.nvim" })
-                return
-            end
-
-            vim.ui.select(threads, {
-                prompt = "Codex threads",
-                -- Render picker rows using preferred thread label fields.
-                -- Render a stable thread label for picker rows.
-                format_item = function(item)
-                    return thread_picker_label(item)
-                end,
-                -- Resume the selected thread after explicit picker choice.
-            }, function(item)
-                if not item then
-                    return
-                end
-
-                -- Resume chosen thread and open hydrated UI.
-                -- Resume picked thread and read it into local state.
-                -- Load the selected thread then open chat with current conversation loaded.
-                root.thread().resume_thread(item.id, { project_root = project_root }, function(resume_err)
-                    if resume_err then
-                        notify_error(resume_err)
-                        return
-                    end
-
-                    root.thread().read_thread(item.id, { project_root = project_root })
-                    root.chat().open()
-                end)
-            end)
-        end)
-    end, { desc = "Pick and resume a Codex thread" })
 
     -- Read an existing thread id (or current thread) into local state + UI.
     vim.api.nvim_create_user_command("CodexRead", function(command)

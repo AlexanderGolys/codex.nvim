@@ -82,20 +82,6 @@ local function display_path(path, bufnr)
 end
 
 ---@param path string
----@param root string|nil
----@return string
-local function project_display_path(path, root)
-    if root and root ~= "" then
-        local relative = vim.fs.relpath(root, path)
-        if relative and relative ~= "" then
-            return relative
-        end
-    end
-
-    return path
-end
-
----@param path string
 ---@param language string
 ---@param lines string[]
 ---@param range CodexContextRange|nil
@@ -201,12 +187,6 @@ local function normalize_reference(path)
     return path
 end
 
----@param path string
----@return boolean
-local function is_absolute(path)
-    return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil
-end
-
 ---@param files CodexProjectFile[]
 ---@return table<string, CodexProjectFile>
 ---@return table<string, CodexProjectFile|false>
@@ -250,37 +230,6 @@ function M.current_file_items(opts)
         type = "text",
         text = context_text(display_path(path, bufnr), buffer_language(bufnr), lines, nil),
     }
-    local items = { item }
-    local prompt = prompt_item(opts.prompt)
-    if prompt then
-        table.insert(items, prompt)
-    end
-
-    return {
-        items = items,
-        path = path,
-    }
-end
-
----@param opts CodexContextBuildOpts
----@return CodexContextResult
-function M.file_items(opts)
-    opts = opts or {}
-    if type(opts.path) ~= "string" or opts.path == "" then
-        error("file path is required")
-    end
-
-    local root = opts.project_root or project.current_project()
-    local path = opts.path
-    if not is_absolute(path) then
-        if root == "" then
-            error(("cannot resolve relative file without project root: %s"):format(path))
-        end
-        path = root .. "/" .. normalize_reference(path)
-    end
-
-    path = vim.fs.normalize(path)
-    local item = file_context_item(path, project_display_path(path, root))
     local items = { item }
     local prompt = prompt_item(opts.prompt)
     if prompt then

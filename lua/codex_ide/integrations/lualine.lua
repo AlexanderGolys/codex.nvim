@@ -1,10 +1,10 @@
 local M = {}
 
-M.chat_filetype = "codex_chat"
+M.chat_filetype = "codex-ide-tui"
 
 ---@param list string[]|nil
 ---@return string[]
---- Return a copy of a lualine disabled-filetype list with Codex chat included.
+--- Return a copy of a lualine disabled-filetype list with the Codex TUI included.
 local function append_chat_filetype(list)
     local result = vim.deepcopy(list or {})
     for _, filetype in ipairs(result) do
@@ -31,7 +31,7 @@ end
 ---@param disabled table|nil
 ---@param disable_statusline boolean
 ---@return table
---- Extend lualine disabled filetypes for Codex chat without touching global statusline mode.
+--- Extend lualine disabled filetypes for the Codex TUI without touching global statusline mode.
 local function extend_disabled_filetypes(disabled, disable_statusline)
     local result = vim.deepcopy(disabled or {})
     if disable_statusline then
@@ -43,7 +43,7 @@ end
 
 ---@param lualine_config table|nil
 ---@return table
---- Return a lualine setup config that skips Codex chat chrome where lualine owns it.
+--- Return a lualine setup config that skips Codex TUI chrome where lualine owns it.
 function M.extend_config(lualine_config)
     local result = vim.deepcopy(lualine_config or {})
     result.options = result.options or {}
@@ -56,7 +56,7 @@ end
 
 ---@return boolean
 ---@return string|nil
---- Patch the already-loaded lualine setup so Codex chat windows are ignored.
+--- Patch the already-loaded lualine setup so Codex TUI windows are ignored.
 function M.apply()
     local ok, lualine = pcall(require, "lualine")
     if not ok then
