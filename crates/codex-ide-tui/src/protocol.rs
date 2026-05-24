@@ -87,6 +87,8 @@ pub struct StatusState {
     #[serde(default)]
     pub provider: Option<String>,
     #[serde(default)]
+    pub thread: Option<String>,
+    #[serde(default)]
     pub mode: Option<String>,
     #[serde(default)]
     pub state: Option<String>,
@@ -105,10 +107,8 @@ pub struct ComposerState {
     pub enabled: bool,
     #[serde(default)]
     pub placeholder: Option<String>,
-    #[serde(default)]
-    pub mode: ComposerMode,
-    #[serde(default)]
-    pub modes: Vec<ComposerMode>,
+    #[serde(default, alias = "mode")]
+    pub intent: ComposerIntent,
 }
 
 impl Default for ComposerState {
@@ -116,8 +116,7 @@ impl Default for ComposerState {
         Self {
             enabled: true,
             placeholder: Some("Message agent".to_string()),
-            mode: ComposerMode::Send,
-            modes: vec![ComposerMode::Send, ComposerMode::Steer, ComposerMode::Queue],
+            intent: ComposerIntent::Send,
         }
     }
 }
@@ -135,7 +134,7 @@ pub struct CompletionItem {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum ComposerMode {
+pub enum ComposerIntent {
     #[default]
     Send,
     Steer,
@@ -301,7 +300,6 @@ impl ClientEvent {
             token: std::env::var("CODEX_IDE_BRIDGE_TOKEN").ok(),
             capabilities: vec![
                 "entries".to_string(),
-                "composer_modes".to_string(),
                 "queue".to_string(),
                 "picker".to_string(),
                 "static_completions".to_string(),

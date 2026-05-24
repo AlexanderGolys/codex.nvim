@@ -8,6 +8,7 @@ mod app;
 mod bridge;
 mod input;
 mod protocol;
+mod settings;
 mod terminal;
 mod ui;
 
@@ -16,11 +17,13 @@ use app::App;
 use bridge::Bridge;
 use input::{spawn_input_loop, InputEvent};
 use protocol::ClientEvent;
+use settings::StartupSettings;
 use tokio::sync::mpsc;
 use tokio::time::{self, Duration};
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let startup = StartupSettings::from_args();
     let mut app = App::new();
 
     // The bridge is optional so the TUI can be run directly during development.
@@ -29,7 +32,7 @@ async fn main() -> Result<()> {
         app.load_demo();
     }
 
-    let mut terminal = terminal::TerminalSession::start()?;
+    let mut terminal = terminal::TerminalSession::start(startup.terminal_mode)?;
     let (input_tx, mut input_rx) = mpsc::channel::<InputEvent>(64);
     spawn_input_loop(input_tx);
 

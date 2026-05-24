@@ -6,20 +6,33 @@
 
 use crate::input::InputEvent;
 use crate::protocol::{
-    ClientEvent, CompletionItem, ComposerMode, ComposerState, Entry, EntryKind, EntryPatch,
-    HostEvent, MessageRole, NoticePayload, Picker, QueueItem, StatusState, TextPayload,
+    ActionPayload, ClientEvent, CompletionItem, ComposerIntent, ComposerState, Entry, EntryKind,
+    EntryPatch, HostEvent, MessageRole, NoticePayload, Picker, QueueItem, StatusState, TextPayload,
 };
+use crate::settings::RuntimeSettings;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use serde_json::Value;
 use tui_textarea::{CursorMove, TextArea};
 
 const MAX_COMPLETION_MATCHES: usize = 5;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeymapInfo {
+    pub key: &'static str,
+    pub description: &'static str,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SettingsPicker {
+    pub selected: usize,
+}
 
 pub struct App {
     /// Visible transcript entries in display order.
     pub entries: Vec<Entry>,
     /// Compact statusline state supplied by the host.
     pub status: StatusState,
-    /// Composer mode, placeholder, and enabled state.
+    /// Composer intent, placeholder, and enabled state.
     pub composer: ComposerState,
     /// User-visible queue items. Execution semantics are host-owned.
     pub queue: Vec<QueueItem>,
@@ -35,6 +48,14 @@ pub struct App {
     pub scroll: u16,
     /// Whether new output should keep the transcript pinned to the bottom.
     pub follow_bottom: bool,
+    /// Whether the in-CLI keymap reference overlay is visible.
+    pub show_keymaps: bool,
+    /// Registered keymaps shown by the in-TUI keymap reference overlay.
+    pub keymaps: Vec<KeymapInfo>,
+    /// Runtime settings exposed by the frontend.
+    pub settings: RuntimeSettings,
+    /// Optional local settings picker overlay.
+    pub settings_picker: Option<SettingsPicker>,
     pub should_quit: bool,
     pub disconnected: bool,
 }
@@ -56,6 +77,10 @@ impl App {
             textarea,
             scroll: 0,
             follow_bottom: true,
+            show_keymaps: false,
+            keymaps: default_keymaps(),
+            settings: RuntimeSettings::default(),
+            settings_picker: None,
             should_quit: false,
             disconnected: false,
         }
@@ -66,6 +91,7 @@ impl App {
             provider: Some("demo".to_string()),
             mode: Some("Agent".to_string()),
             state: Some("idle".to_string()),
+            thread: Some("Demo thread".to_string()),
             model: Some("frontend-only".to_string()),
             safety: Some("host-owned".to_string()),
             context: Some("n/a".to_string()),
@@ -87,7 +113,7 @@ impl App {
                 role: Some(MessageRole::Assistant),
                 title: None,
                 status: None,
-                text: "This frontend renders messages, activities, status, queue state, and composer modes without knowing which backend drives it.".to_string(),
+                text: "This frontend renders messages, activities, status, queue state, and composer intents without knowing which backend drives it.".to_string(),
                 streaming: false,
             },
             Entry {
@@ -141,7 +167,10 @@ impl App {
             HostEvent::QueueSet(queue) | HostEvent::QueuePatch(queue) => {
                 self.queue = queue;
             }
-            HostEvent::PickerOpen(picker) => self.picker = Some(picker),
+            HostEvent::PickerOpen(picker) => {
+                self.settings_picker = None;
+                self.picker = Some(picker);
+            }
             HostEvent::Notice(payload) => self.push_notice(payload),
         }
     }
@@ -190,17 +219,18 @@ impl App {
         .collect()
     }
 
-    /// Route a key through global commands, picker handling, mode switches, then composer input.
+    /// Route a key through global commands, picker handling, completions, then composer input.
     fn handle_key(&mut self, key: KeyEvent) -> Option<ClientEvent> {
         if let Some(intent) = self.handle_global_key(key) {
-            return Some(intent);
+            return intent;
         }
 
         if self.picker.is_some() {
             return self.handle_picker_key(key);
         }
 
-        if self.handle_mode_key(key) {
+        if self.settings_picker.is_some() {
+            self.handle_settings_key(key);
             return None;
         }
 
@@ -210,10 +240,7 @@ impl App {
 
         match key.code {
             KeyCode::Enter => self.submit_current_text(),
-            KeyCode::Esc => {
-                self.should_quit = true;
-                Some(ClientEvent::Close)
-            }
+            KeyCode::Esc => None,
             KeyCode::PageUp => {
                 self.scroll = self.scroll.saturating_sub(10);
                 self.follow_bottom = false;
@@ -235,16 +262,40 @@ impl App {
     }
 
     /// Handle shortcuts that should work regardless of focused UI area.
-    fn handle_global_key(&mut self, key: KeyEvent) -> Option<ClientEvent> {
-        if key.modifiers == KeyModifiers::CONTROL
-            && matches!(key.code, KeyCode::Char('c') | KeyCode::Char('d'))
-        {
+    fn handle_global_key(&mut self, key: KeyEvent) -> Option<Option<ClientEvent>> {
+        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('c') {
             self.should_quit = true;
-            return Some(ClientEvent::Close);
+            return Some(Some(ClientEvent::Close));
         }
 
         if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('x') {
-            return Some(ClientEvent::Interrupt);
+            return Some(Some(ClientEvent::Interrupt));
+        }
+
+        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('r') {
+            return Some(Some(ClientEvent::Action(ActionPayload {
+                name: "thread_picker".to_string(),
+                value: Value::Null,
+            })));
+        }
+
+        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('o') {
+            self.picker = None;
+            self.show_keymaps = false;
+            self.settings_picker = Some(SettingsPicker::default());
+            return Some(None);
+        }
+
+        if matches!(key.code, KeyCode::Char('?')) {
+            self.show_keymaps = !self.show_keymaps;
+            return Some(None);
+        }
+
+        if self.show_keymaps {
+            if matches!(key.code, KeyCode::Esc) {
+                self.show_keymaps = false;
+            }
+            return Some(None);
         }
 
         None
@@ -280,19 +331,32 @@ impl App {
         }
     }
 
-    /// Switch composer intent without changing the draft text.
-    fn handle_mode_key(&mut self, key: KeyEvent) -> bool {
-        if key.modifiers != KeyModifiers::ALT {
-            return false;
+    /// Let the local runtime settings picker consume navigation and adjustment keys.
+    fn handle_settings_key(&mut self, key: KeyEvent) {
+        let rows = self.settings.rows();
+        if rows.is_empty() {
+            self.settings_picker = None;
+            return;
         }
 
-        self.composer.mode = match key.code {
-            KeyCode::Char('s') => ComposerMode::Send,
-            KeyCode::Char('t') => ComposerMode::Steer,
-            KeyCode::Char('q') => ComposerMode::Queue,
-            _ => return false,
-        };
-        true
+        let picker = self
+            .settings_picker
+            .as_mut()
+            .expect("settings picker checked by caller");
+        match key.code {
+            KeyCode::Up => picker.selected = picker.selected.saturating_sub(1),
+            KeyCode::Down => picker.selected = (picker.selected + 1).min(rows.len() - 1),
+            KeyCode::Left => {
+                let id = rows[picker.selected.min(rows.len() - 1)].id;
+                self.settings.decrease(id);
+            }
+            KeyCode::Right => {
+                let id = rows[picker.selected.min(rows.len() - 1)].id;
+                self.settings.increase(id);
+            }
+            KeyCode::Esc | KeyCode::Enter => self.settings_picker = None,
+            _ => {}
+        }
     }
 
     /// Let static composer completions handle selection keys when an `@...` token is active.
@@ -410,7 +474,7 @@ impl App {
             .collect()
     }
 
-    /// Turn the current draft into the intent selected by the active composer mode.
+    /// Turn the current draft into the selected composer intent.
     fn submit_current_text(&mut self) -> Option<ClientEvent> {
         if !self.composer.enabled {
             return None;
@@ -425,10 +489,10 @@ impl App {
         self.sync_textarea_placeholder();
 
         let payload = TextPayload { text };
-        Some(match self.composer.mode {
-            ComposerMode::Send => ClientEvent::Submit(payload),
-            ComposerMode::Steer => ClientEvent::Steer(payload),
-            ComposerMode::Queue => ClientEvent::QueueAdd(payload),
+        Some(match self.composer.intent {
+            ComposerIntent::Send => ClientEvent::Submit(payload),
+            ComposerIntent::Steer => ClientEvent::Steer(payload),
+            ComposerIntent::Queue => ClientEvent::QueueAdd(payload),
         })
     }
 
@@ -477,6 +541,25 @@ impl App {
             .unwrap_or_else(|| "Message agent".to_string());
         self.textarea.set_placeholder_text(placeholder);
     }
+}
+
+fn default_keymaps() -> Vec<KeymapInfo> {
+    let mut keymaps = Vec::new();
+    register_keymap(&mut keymaps, "Ctrl-X", "interrupt current run");
+    register_keymap(&mut keymaps, "Ctrl-C", "close the CLI");
+    register_keymap(&mut keymaps, "Ctrl-R", "switch thread");
+    register_keymap(&mut keymaps, "Ctrl-O", "open settings");
+    register_keymap(&mut keymaps, "Enter", "submit composer text");
+    register_keymap(&mut keymaps, "Tab", "accept completion");
+    register_keymap(&mut keymaps, "Up / Down", "move picker or completion");
+    register_keymap(&mut keymaps, "Ctrl-N / Ctrl-P", "move completion");
+    register_keymap(&mut keymaps, "PgUp / PgDown", "scroll transcript");
+    register_keymap(&mut keymaps, "Esc", "close picker or help");
+    keymaps
+}
+
+fn register_keymap(keymaps: &mut Vec<KeymapInfo>, key: &'static str, description: &'static str) {
+    keymaps.push(KeymapInfo { key, description });
 }
 
 #[cfg(test)]
@@ -561,5 +644,152 @@ mod tests {
             assert!(app.handle_completion_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)));
             assert!(app.completion_selected < 5);
         }
+    }
+
+    #[test]
+    fn question_mark_toggles_keymap_overlay_without_typing() {
+        let mut app = App::new();
+
+        let intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('?'),
+            KeyModifiers::SHIFT,
+        )));
+
+        assert!(intent.is_none());
+        assert!(app.show_keymaps);
+        assert_eq!(app.textarea.lines(), [""]);
+
+        app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+
+        assert!(!app.show_keymaps);
+    }
+
+    #[test]
+    fn q_does_not_close_keymap_overlay() {
+        let mut app = App::new();
+        app.show_keymaps = true;
+
+        let intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('q'),
+            KeyModifiers::NONE,
+        )));
+
+        assert!(intent.is_none());
+        assert!(app.show_keymaps);
+    }
+
+    #[test]
+    fn ctrl_d_is_not_a_cli_close_shortcut() {
+        let mut app = App::new();
+
+        let intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('d'),
+            KeyModifiers::CONTROL,
+        )));
+
+        assert!(intent.is_none());
+        assert!(!app.should_quit);
+    }
+
+    #[test]
+    fn modifier_keys_do_not_switch_composer_intent() {
+        let mut app = App::new();
+
+        let alt_intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('q'),
+            KeyModifiers::ALT,
+        )));
+        let ctrl_intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char(']'),
+            KeyModifiers::CONTROL,
+        )));
+
+        assert!(alt_intent.is_none());
+        assert!(ctrl_intent.is_none());
+        assert_eq!(app.composer.intent, ComposerIntent::Send);
+    }
+
+    #[test]
+    fn ctrl_x_interrupts_current_run() {
+        let mut app = App::new();
+
+        let intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('x'),
+            KeyModifiers::CONTROL,
+        )));
+
+        assert_eq!(intent, Some(ClientEvent::Interrupt));
+        assert!(!app.should_quit);
+    }
+
+    #[test]
+    fn ctrl_r_requests_thread_picker() {
+        let mut app = App::new();
+
+        let intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('r'),
+            KeyModifiers::CONTROL,
+        )));
+
+        assert_eq!(
+            intent,
+            Some(ClientEvent::Action(ActionPayload {
+                name: "thread_picker".to_string(),
+                value: Value::Null,
+            }))
+        );
+    }
+
+    #[test]
+    fn default_keymap_registry_includes_thread_picker() {
+        let app = App::new();
+
+        assert!(app
+            .keymaps
+            .iter()
+            .any(|keymap| keymap.key == "Ctrl-R" && keymap.description == "switch thread"));
+    }
+
+    #[test]
+    fn ctrl_o_opens_settings_picker_and_arrows_adjust_margin() {
+        let mut app = App::new();
+
+        app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('o'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(app.settings_picker.is_some());
+
+        app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Right,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.settings.message_margin, 1);
+
+        app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Left,
+            KeyModifiers::NONE,
+        )));
+        app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Left,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(app.settings.message_margin, 0);
+    }
+
+    #[test]
+    fn ctrl_c_closes_the_cli() {
+        let mut app = App::new();
+
+        let intent = app.handle_input(InputEvent::Key(KeyEvent::new(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+
+        assert_eq!(intent, Some(ClientEvent::Close));
+        assert!(app.should_quit);
     }
 }
